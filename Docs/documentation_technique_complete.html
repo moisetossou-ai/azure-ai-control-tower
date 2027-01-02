@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dossier d'Architecture, Sécurité Zero-Trust &amp; FinOps • Tour de Contrôle IA v1.0.1 (Apache 2.0)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #f8fafc; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    html { scroll-behavior: smooth; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col custom-scroll selection:bg-teal-100 selection:text-teal-900">
+
+  <!-- Header & Navigation Sticky -->
+  <header class="border-b border-slate-200 bg-white/95 backdrop-blur sticky top-0 z-50 px-6 py-4 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-col xl:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-teal-600 via-cyan-600 to-indigo-600 flex items-center justify-center shadow-md shadow-cyan-100 shrink-0">
+          <i class="fa-solid fa-tower-observation text-white text-xl"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg font-extrabold text-slate-900 tracking-tight">Tour de Contrôle IA &mdash; Dossier d'Architecture &amp; FinOps</h1>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-teal-500 animate-ping"></span>
+              Enterprise Edition v1.0.1
+            </span>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-slate-900 text-teal-300">
+              Apache 2.0 &bull; 0 € Licence
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Conçu, architecturé &amp; développé par <strong>Moïse Tossou</strong> &bull; Dépôt officiel :
+            <a href="https://github.com/moisetossou-ai/azure-ai-control-tower" target="_blank" rel="noopener noreferrer" class="text-cyan-700 hover:underline font-mono">github.com/moisetossou-ai/azure-ai-control-tower</a>
+          </p>
+        </div>
+      </div>
+
+      <nav class="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100 p-1.5 rounded-xl border border-slate-200 text-xs font-semibold">
+        <a href="#enjeux" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-scale-balanced text-rose-600"></i> Cadre Légal &amp; SLA
+        </a>
+        <a href="#agents" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-diagram-project text-indigo-600"></i> 4-Agents IA
+        </a>
+        <a href="#domaines" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-wand-magic-sparkles text-purple-600"></i> 13 Métiers &amp; Studio
+        </a>
+        <a href="#finops" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-coins text-teal-600"></i> FinOps v5 &amp; SKU
+        </a>
+        <a href="#onglets" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-table-columns text-cyan-600"></i> 12 Onglets &amp; Voix IA
+        </a>
+        <a href="#securite" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved text-emerald-600"></i> Zero-Trust &amp; SSI
+        </a>
+        <a href="#repartition" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-file-code text-slate-700"></i> Fichiers Clés
+        </a>
+        <a href="#env" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-key text-amber-600"></i> .env &amp; Licence
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Bannière Introduction & KPI Clés -->
+  <section class="border-b border-slate-200 bg-gradient-to-b from-white to-slate-50 px-6 py-10">
+    <div class="max-w-7xl mx-auto space-y-6">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-mono font-semibold">
+          <i class="fa-solid fa-bolt"></i> LangGraph 4-Agents &bull; Microsoft Fabric RTI (F2&rarr;F64) &bull; APIM &amp; Foundry &bull; Cosmos DB Serverless &bull; Azure Maps Gen2
+        </span>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-mono font-semibold">
+          <i class="fa-solid fa-check-double"></i> 26/26 Tests Pytest &bull; Ruff 0 Erreur &bull; 17 Contrôles HTTPS &bull; RGPD &amp; EU AI Act
+        </span>
+      </div>
+
+      <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight sm:text-4xl">
+        Plateforme Temps Réel de Supervision Multi-Flottes, d'Arbitrage SLA &amp; de Sobriété FinOps
+      </h2>
+
+      <p class="text-slate-600 text-sm max-w-5xl leading-relaxed">
+        Ce dossier de référence documente l'architecture industrielle complète de <strong>Tour de Contrôle IA v1.0.1</strong>, distribuée gratuitement en <strong>Open Source (Apache 2.0)</strong>. La plateforme réconcilie les directions générales (ROI, réduction des pénalités horaires, transparence du TCO Cloud) et les comités d'architecture, RSSI et DPO Grands Comptes : connecteurs métiers sans développement dans l'onglet dédié <strong>Connexion Données PRO</strong> (import CSV/Excel auto-mappé avec géocodage villes, API REST HTTPS ou streaming Event Hubs / Microsoft Fabric), <strong>Studio guidé en 5 étapes couvrant 13 secteurs préconfigurés &amp; Packs <code>.json</code></strong>, filtrage local éliminant <strong>90 à 95 % des appels LLM</strong>, orchestration parallèle à <strong>4 agents LangGraph (&lt; 5 s)</strong> à calcul SLA déterministe, gouvernance <strong>FinOps v5 Auto-Pause 15 min à 0,00 €/h</strong> (incluant le mode hybride <em>Fabric 0 €/h &bull; IA active</em>), accompagnement vocal multimodal (<strong>21 guides MP3 + synthèse LLM TTS Nova 1X</strong>) et sécurité <strong>Zero-Trust Entra ID PKCE</strong> exécutée en conteneur non-root (<code>UID 10001</code>).
+      </p>
+
+      <!-- Bandeau 4 KPI Synthétiques -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+        <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm border-t-4 border-t-teal-600">
+          <div class="text-2xl font-extrabold text-teal-700 mono">90–95 %</div>
+          <div class="text-xs font-bold text-slate-900 mt-1">Flux Nominal Filtré à 0 Token IA</div>
+          <p class="text-[11px] text-slate-500 mt-1">&lt; 0,01 € d'inférence IA &amp; Azure Maps relevés sur 48h grâce à l'Edge Gating local, au cache 30 min et au Mode Éco GPS.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm border-t-4 border-t-indigo-600">
+          <div class="text-2xl font-extrabold text-indigo-700 mono">&lt; 5 sec</div>
+          <div class="text-xs font-bold text-slate-900 mt-1">Diagnostic 4-Agents &amp; Calcul SLA Exact</div>
+          <p class="text-[11px] text-slate-500 mt-1">Chiffrage mathématique hors LLM, synthèse 4 puces en français clair, repli sur saturation <code>HTTP 429</code> et HITL sans plafond.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm border-t-4 border-t-cyan-600">
+          <div class="text-2xl font-extrabold text-cyan-800 mono">0,00 €/h Veille</div>
+          <div class="text-xs font-bold text-slate-900 mt-1">Auto-Pause 15m &amp; TCO 1,5–4,1 k€/an</div>
+          <p class="text-[11px] text-slate-500 mt-1">Extinction ARM des workers (0 réplica), mode hybride Fabric seul coupé (0 €/h) et redimensionnement à chaud F2&rarr;F64.</p>
+        </div>
+        <div class="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm border-t-4 border-t-rose-600">
+          <div class="text-2xl font-extrabold text-rose-700 mono">13 Métiers</div>
+          <div class="text-xs font-bold text-slate-900 mt-1">Studio 5 Étapes, 21 Voix &amp; Apache 2.0</div>
+          <p class="text-[11px] text-slate-500 mt-1">Logistique, VTC, Autocars, Hélico, Santé, SAV, Maritime, BTP, Énergie, Sûreté 4-Yeux, Dernier Km, Assistance &amp; Rail Léger.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 1 : Enjeux Métiers, Cadre Réglementaire & Benchmarks Vérifiés -->
+  <section id="enjeux" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-4 gap-2">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-scale-balanced text-rose-600"></i> 1. Fondements Réglementaires, Mécanique SLA &amp; Benchmarks RTTV
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Référentiels juridiques, industriels et économiques justifiant le croisement temps réel entre GPS, temps légaux, contraintes physiques et clauses SLA.</p>
+      </div>
+      <span class="mono text-[11px] px-3 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold self-start md:self-auto">
+        CE 561/2006 &bull; Art. L. 441-17 &bull; NF EN 206 &bull; GTR / EASA
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Effet Domino CE 561/2006 & Contraintes Physiques -->
+      <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <i class="fa-solid fa-stopwatch text-amber-600"></i> Effet Domino : +25 min = 1h10
+          </span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-bold">CE 561/2006</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Les GPS standards calculent une arrivée routière brute sans croiser le quota tachygraphe ni la périssabilité du chargement. Or l'<strong>article 7 du Règlement (CE) n° 561/2006</strong> impose <strong>45 min de pause après 4h30 de conduite</strong>, tout comme une toupie béton BPE doit couler sous <strong>120 min</strong> avant prise.
+        </p>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+          <div><strong>1. Aléa routier (+25 min) :</strong> Fait basculer le conducteur au-delà du plafond continu de 4h30.</div>
+          <div><strong>2. Coupure obligatoire (+45 min) :</strong> Décalage réel cumulé de <strong>1h10</strong> hors fenêtre quai stricte (<strong>±30 min</strong>).</div>
+          <div><strong>3. Référentiel CNR (40t) :</strong> Coût complet de <strong>55 à 70 €/h</strong> en exploitation (<code>1,55–1,80 €/km</code>) et <strong>45 à 60 €/h</strong> immobilisé.</div>
+        </div>
+      </div>
+
+      <!-- Cadre Légal Français Art. L. 441-17 -->
+      <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <i class="fa-solid fa-gavel text-rose-600"></i> Pénalités Légales &amp; Engagements GTR
+          </span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold">Art. L. 441-17</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Encadrées par le <strong>Code de commerce (Art. L. 441-17 — lois EGAlim 2 &amp; Descrozaille n° 2023-221)</strong> sous contrôle de la DGCCRF, les pénalités logistiques en grande distribution sont plafonnées à <strong>2 %</strong> de la commande, tandis que les contrats GTR réseaux/industrie facturent chaque minute de dépassement.
+        </p>
+        <div class="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200/80 text-xs space-y-1.5 text-slate-700">
+          <div><strong>Camion complet (FTL) :</strong> Marchandise valorisée entre <strong>30 000 € et 80 000 €</strong> (vaccins, frais, aéronautique).</div>
+          <div><strong>Pénalité chargeur (2 %) :</strong> <strong>600 € à 1 600 €</strong> directs par rupture de créneau (+ risque de perte de lot ou gâchée BTP).</div>
+          <div><strong>Astreinte &amp; Réseaux :</strong> Pénalités GTR sur coupures HTA/fibre, désincarcération ascenseur ou dépannage BAU 30 min.</div>
+        </div>
+      </div>
+
+      <!-- Benchmarks RTTV & Postes d'exposition -->
+      <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-900 text-sm flex items-center gap-2">
+            <i class="fa-solid fa-chart-line text-teal-600"></i> Gains Observés RTTV &amp; Exposition
+          </span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-bold">Gartner / RTTV</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Sans tour de contrôle unifiée, chaque aléa critique mobilise <strong>15 à 30 min</strong> d'appels croisés (chauffeur, quai, contrat SLA). La supervision temps réel (<em>Real-Time Transportation Visibility</em>) permet typiquement d'observer :
+        </p>
+        <div class="p-3.5 rounded-xl bg-teal-50/50 border border-teal-200/80 text-xs space-y-1.5 text-slate-700">
+          <div><strong class="text-teal-800">-50 % à -80 % :</strong> Appels et e-mails manuels de suivi réduits (<em>check-calls</em>).</div>
+          <div><strong class="text-teal-800">-15 % à -30 % :</strong> Pénalités horaires et frais d'immobilisation évités par report proactif avant cut-off.</div>
+          <div><strong>Ordres de grandeur :</strong> CA camion perdu (<code>550–800 € HT/j</code>), relais express (<code>150–600 €</code>), arrêt chaîne GTR (<code>1 100 €/h</code>).</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2 : Orchestration 4-Agents Hybride (LangGraph) & Résilience -->
+  <section id="agents" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-4 gap-2">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-diagram-project text-indigo-600"></i> 2. Orchestration Parallèle 4-Agents (LangGraph Fan-Out / Fan-In)
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Séparation stricte entre le chiffrage contractuel déterministe en Python pur et la synthèse opérationnelle en 4 puces courtes sans jargon technique.</p>
+      </div>
+      <span class="mono text-[11px] px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold self-start md:self-auto">
+        APIM Primaire &rarr; Foundry &rarr; Secours Local 0-Token
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+      <!-- Agent 1 -->
+      <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 font-mono text-xs font-bold">01</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">Vigie &amp; RGPD</span>
+        </div>
+        <h4 class="font-bold text-slate-900 text-sm">Vigie FinOps &amp; Garde-Fou PII</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Filtre localement à <strong>0 token</strong> tout trajet sous franchise SLA sans alerte radio (<code>monitor_node</code>). Hachage des conducteurs en <code>DRV-RGPD-&lt;HEX6&gt;</code>, caviardage PII regex avant LLM (<code>_sanitize_pii_for_llm</code>) et purge Cosmos DB <strong>TTL 90 jours</strong>.
+        </p>
+      </div>
+
+      <!-- Agent 2 -->
+      <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="w-8 h-8 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-700 font-mono text-xs font-bold">02</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200">Fabric KQL</span>
+        </div>
+        <h4 class="font-bold text-slate-900 text-sm">Agent Temps Légaux &amp; Sites</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Interroge en parallèle <strong>Fabric Eventhouse</strong> via requêtes KQL paramétrées (<code>ClientRequestProperties</code> sur <code>CheckDriverRSE</code> &amp; <code>CheckWarehouseDock</code>). Intègre un <strong>coupe-circuit FinOps de 180 s</strong> basculant en local si Fabric F2 est en pause.
+        </p>
+      </div>
+
+      <!-- Agent 3 -->
+      <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="w-8 h-8 rounded-lg bg-cyan-50 border border-cyan-200 flex items-center justify-center text-cyan-700 font-mono text-xs font-bold">03</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">Maps Gen2</span>
+        </div>
+        <h4 class="font-bold text-slate-900 text-sm">Agent Routage Multi-Modal &amp; Cache</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Recalcule l'ETA trafic réel via <strong>Azure Maps Gen2</strong> (<code>truck</code>, <code>car</code>, <code>bus</code>) ou couloirs directs (<code>air</code>, <code>maritime</code>, <code>rail</code>) avec <strong>cache Cosmos DB sous Managed Identity (TTL 30 min, 120 points)</strong> et repli Haversine à 0 € hors aléa.
+        </p>
+      </div>
+
+      <!-- Agent 4 -->
+      <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 font-mono text-xs font-bold">04</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200">APIM + Foundry</span>
+        </div>
+        <h4 class="font-bold text-slate-900 text-sm">Calcul SLA Exact &amp; Superviseur</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Chiffre la pénalité exacte hors LLM (matrice métier + contrat dépôt), sollicite <strong>APIM puis Azure AI Foundry</strong> (<code>gpt-4o-mini</code>, <code>gpt-5-mini</code>, <code>gpt-5.4-mini</code>, <code>gpt-4.1-mini</code>, température adaptative <code>0.1</code>/<code>1.0</code>) et réconcilie la synthèse en 4 puces.
+        </p>
+      </div>
+    </div>
+
+    <div class="p-5 rounded-2xl bg-indigo-950 text-indigo-100 border border-indigo-900 text-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="font-bold text-teal-300 flex items-center gap-2">
+          <i class="fa-solid fa-life-ring"></i> Continuité sur Quota TPM (<code>HTTP 429</code>), Gel de Scène HITL &amp; Intégrité Production
+        </div>
+        <p class="text-indigo-200 leading-relaxed">
+          Le bandeau supérieur surveille en direct le quota TPM (<code>IA Active &bull; TPM OK</code>) : en cas de saturation <code>HTTP 429</code> ou de coupure réseau, le graphe bascule sans interruption en <strong>Mode Local Déterministe (0 token)</strong>. Tous les arbitrages humains restent conservés <strong>sans plafond</strong> jusqu'à décision opérateur, protégés contre l'écrasement concurrent (<code>COSMOS RACE-GUARD</code>), et tout champ de simulation (<code>SimTargetOutcome</code>) est neutralisé dès que <code>operation_mode == "PRODUCTION"</code>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3 : 13 Secteurs Métiers, Studio Sans Code, Packs JSON & Purge Sélective -->
+  <section id="domaines" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-4 gap-2">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-wand-magic-sparkles text-purple-600"></i> 3. Catalogue des 13 Secteurs Métiers Préconfigurés, Studio 5 Étapes &amp; Packs <code>.json</code>
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Bascule à chaud en 1 clic du vocabulaire, des icônes GPS, du mode de transport, des barèmes SLA, des agents actifs et des consignes IA (Onglets 9 &amp; 11).</p>
+      </div>
+      <span class="mono text-[11px] px-3 py-1 rounded-full bg-purple-50 text-purple-800 border border-purple-200 font-semibold self-start md:self-auto">
+        13 Presets Actifs &bull; Import/Export .JSON &bull; Banc d'Essai Inclus
+      </span>
+    </div>
+
+    <!-- 3 Profils Historiques Détaillés (1 à 3) -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- 1. FRET -->
+      <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-truck text-cyan-600"></i> 1. Transport Fret &amp; Logistique</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200 font-bold">FRET &bull; truck</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Flotte <code>TRUCK-01..30</code> sur corridors autoroutiers nationaux (A1, A4, A6, A7, A10...). Gestion des dérives frigorifiques (+7 °C), des coupures légales CE 561/2006 (+45 min) et des créneaux quais d'entrepôts WMS (seuil HITL : <code>300 €</code>).
+        </p>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px] text-slate-700 space-y-1">
+          <div><strong>P3 Sensible :</strong> 0 min | 15,00 €/min + 500 €</div>
+          <div><strong>P2 Prioritaire :</strong> 30 min | 5,00 €/min + 150 €</div>
+          <div><strong>P1 Standard :</strong> 120 min | 1,50 €/min + 50 €</div>
+          <div class="text-rose-700"><strong>Refus quai (+120m) :</strong> +250,00 €</div>
+        </div>
+      </div>
+
+      <!-- 2. TAXITOUR -->
+      <div class="p-6 rounded-2xl bg-white border border-amber-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-taxi text-amber-600"></i> 2. TaxiTour &mdash; VTC &amp; Aéroports</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-bold">TAXITOUR &bull; car</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Flotte <code>TAXI-01..30</code> répartie sur 9 métropoles (CDG, Orly, Lyon, Marseille, Nice, Bordeaux, Lille, Toulouse, Nantes) : suivi des correspondances vols/TGV, amplitude VTC et envoi de berlines relais (seuil HITL : <code>300 €</code>).
+        </p>
+        <div class="p-3 rounded-xl bg-amber-50/40 border border-amber-200/80 font-mono text-[11px] text-slate-700 space-y-1">
+          <div><strong>P3 VIP Vol/TGV :</strong> 0 min | 5,00–12,00 €/min + 80–250 €</div>
+          <div><strong>P2 Affaires :</strong> 10–15 min | 2,50–4,00 €/min + 30–80 €</div>
+          <div><strong>P1 Urbain :</strong> 15–30 min | 1,00 €/min + 15–25 €</div>
+          <div class="text-rose-700"><strong>Berline relais (+60m) :</strong> +60,00 €</div>
+        </div>
+      </div>
+
+      <!-- 3. CARVISITE -->
+      <div class="p-6 rounded-2xl bg-white border border-indigo-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-bus text-indigo-600"></i> 3. CarVisite &mdash; Circuits Autocars</span>
+          <span class="mono text-[10px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">CARVISITE &bull; bus</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Flotte <code>BUS-01..30</code> sur circuits touristiques multi-étapes (Paris Tour Eiffel/Louvre, Vieux-Lyon, Marseille Croisières/Mucem, Bordeaux Cité du Vin, Nice Riviera, Lille) avec billets coupe-file horodatés (seuil HITL : <code>300 €</code>).
+        </p>
+        <div class="p-3 rounded-xl bg-indigo-50/40 border border-indigo-200/80 font-mono text-[11px] text-slate-700 space-y-1">
+          <div><strong>P3 Coupe-File :</strong> 0–5 min | 8,00–18,00 €/min + 120–400 €</div>
+          <div><strong>P2 Excursion :</strong> 15–20 min | 4,00–6,00 €/min + 60–120 €</div>
+          <div><strong>P1 Panoramique :</strong> 30–45 min | 2,00 €/min + 30–40 €</div>
+          <div class="text-rose-700"><strong>Autocar relais (+90–120m) :</strong> +120 à 180 €</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 10 Modèles Sectoriels Complémentaires (4 à 13) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <!-- 4. HELICO -->
+      <div class="p-4 rounded-2xl bg-white border border-sky-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-helicopter text-sky-600"></i> 4. Hélico VIP</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-bold">HELI &bull; air</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Liaisons côtières VFR/IFR (Cannes, Monaco, Saint-Tropez, Biarritz, Deauville), plafonds météo marine EASA et correspondances jets/yachts.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-sky-900 font-semibold">
+          HITL 450 € &bull; P3 : 0m | 25 €/m + 600 €
+        </div>
+      </div>
+
+      <!-- 5. MEDICAL -->
+      <div class="p-4 rounded-2xl bg-white border border-emerald-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-truck-medical text-emerald-600"></i> 5. Santé &amp; Froid</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">MED &bull; car</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Greffons, poches de sang, chimiothérapies et prélèvements urgents sous chaîne du froid active (+2 °C/+8 °C) vers CHU et biopôles.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-emerald-900 font-semibold">
+          HITL 300 € &bull; P3 : 0m | 15–20 €/m + 450 €
+        </div>
+      </div>
+
+      <!-- 6. ASCENSEUR -->
+      <div class="p-4 rounded-2xl bg-white border border-purple-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-van-shuttle text-purple-600"></i> 6. Astreinte SAV</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 font-bold">TECH &bull; car</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Désincarcération usagers bloqués en cabine IGH/hôpitaux, stock pièces variateurs embarqué et réaffectation du technicien le plus proche.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-purple-900 font-semibold">
+          HITL 300 € &bull; P3 : 0m | 12–16 €/m + 350 €
+        </div>
+      </div>
+
+      <!-- 7. MARITIME -->
+      <div class="p-4 rounded-2xl bg-white border border-blue-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-ship text-blue-600"></i> 7. Maritime &amp; Îles</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-bold">BOAT &bull; sea</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Vedettes insulaires (Porquerolles, Ré, Belle-Île, Ouessant), contrôle houle/marées, quais portuaires et maintien des correspondances TGV.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-blue-900 font-semibold">
+          HITL 350 € &bull; P3 : 0m | 15–18 €/m + 450 €
+        </div>
+      </div>
+
+      <!-- 8. BTP -->
+      <div class="p-4 rounded-2xl bg-white border border-orange-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-truck-moving text-orange-600"></i> 8. BTP &amp; Béton</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-200 font-bold">BTP &bull; truck</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Toupies béton prêt à l'emploi (fenêtre critique de prise &lt; 120 min avant perte de gâchée), créneaux grues/pompes et convois porte-chars.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-orange-900 font-semibold">
+          HITL 350 € &bull; P3 : 0m | 18 €/m + 550 €
+        </div>
+      </div>
+
+      <!-- 9. ENERGIE -->
+      <div class="p-4 rounded-2xl bg-white border border-yellow-300 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-bolt text-yellow-600"></i> 9. Énergie &amp; Réseaux</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-yellow-50 text-yellow-900 border border-yellow-300 font-bold">ENR &bull; car</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Équipes d'intervention Eau, Électricité HTA 20 kV et dorsales Fibre optique avec priorisation OIV/hôpitaux et engagements GTR stricts.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-yellow-900 font-semibold">
+          HITL 250 € &bull; P3 : 0m | 16 €/m + 480 €
+        </div>
+      </div>
+
+      <!-- 10. SECURITE -->
+      <div class="p-4 rounded-2xl bg-white border border-rose-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-shield-halved text-rose-600"></i> 10. Sûreté 4-Yeux</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold">SEC &bull; car</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Transport de fonds sous géofencing corridor blindé, sas biométriques temporisés et rondes mobiles sur alarme Seveso sous validation 4-yeux.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-rose-900 font-semibold">
+          HITL 200 € &bull; P3 : 0m | 22 €/m + 600 €
+        </div>
+      </div>
+
+      <!-- 11. DERNIERKM -->
+      <div class="p-4 rounded-2xl bg-white border border-teal-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-truck-fast text-teal-600"></i> 11. Dernier Km ZFE</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-bold">LKM &bull; car</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Tournées urbaines ZFE en VUL électriques/cargos, créneaux e-commerce garantis 1h, réassort consignes lockers et surveillance batterie.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-teal-900 font-semibold">
+          HITL 180 € &bull; P3 : 0m | 10 €/m + 250 €
+        </div>
+      </div>
+
+      <!-- 12. ASSISTANCE -->
+      <div class="p-4 rounded-2xl bg-white border border-red-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-car-burst text-red-600"></i> 12. Assistance BAU</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-red-50 text-red-800 border border-red-200 font-bold">DEP &bull; truck</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Dépanneuses autoroutières (évacuation BAU sous délai sécurité 30 min), compatibilité plateaux VE/sous-sol et taxis relais assureurs.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-red-900 font-semibold">
+          HITL 220 € &bull; P3 : 0m | 15 €/m + 380 €
+        </div>
+      </div>
+
+      <!-- 13. INTERSITE -->
+      <div class="p-4 rounded-2xl bg-white border border-violet-200 shadow-sm space-y-1.5 flex flex-col justify-between">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-900 text-xs flex items-center gap-1.5"><i class="fa-solid fa-train text-violet-600"></i> 13. Rail &amp; Inter-sites</span>
+            <span class="mono text-[9.5px] px-1.5 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 font-bold">NAV &bull; rail</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Navettes dédiées en site propre et ferroviaire léger, relèves d'équipes industrielles 3x8, correspondances TGV/avion et bus de substitution.
+          </p>
+        </div>
+        <div class="pt-1.5 border-t border-slate-100 mono text-[10px] text-violet-900 font-semibold">
+          HITL 300 € &bull; P3 : 0m | 16 €/m + 420 €
+        </div>
+      </div>
+    </div>
+
+    <div class="p-5 rounded-2xl bg-slate-900 text-slate-200 border border-slate-800 text-xs space-y-2">
+      <div class="font-bold text-cyan-300 flex items-center gap-2">
+        <i class="fa-solid fa-broom"></i> Assistant Studio 5 Étapes, Packs Clients (<code>.json</code>), Purge Sélective &amp; Anti-Résurrection
+      </div>
+      <p class="text-slate-300 leading-relaxed">
+        Le <strong>Studio de Personnalisation (Onglet 11)</strong> guide l'administrateur pas à pas (1. Modèle de départ ou import <code>.json</code> &rarr; 2. Vocabulaire &amp; seuils &rarr; 3. Activation des agents natifs &amp; ajout de spécialistes métier sur mesure &rarr; 4. Style des consignes Superviseur &rarr; 5. Banc d'essai à blanc sans impact live puis publication). Lors d'une bascule avec <strong>« Purger &amp; repartir à zéro »</strong>, Cosmos DB nettoie les états volatiles tout en préservant <code>RBAC_*</code> et la gouvernance système ; de plus, toute suppression unitaire de véhicule est inscrite dans <code>SYSTEM_DELETED_VEHICLES</code> afin d'empêcher sa réapparition par une trame en vol.
+      </p>
+    </div>
+  </section>
+
+  <!-- SECTION 4 : Transparence Budgétaire FinOps v5, Relevé Cloud Azure & Matrice SKU F2->F64 -->
+  <section id="finops" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-4 gap-2">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-coins text-teal-600"></i> 4. Gouvernance FinOps v5 (0,00 €/h), Relevé Réel Azure Cost Management &amp; Matrice SKU (F2&rarr;F64)
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Chiffrage mesuré en production (<code>swedencentral</code>) couplé au moteur d'extinction ARM automatique après 15 min d'inactivité et au mode hybride sans Fabric.</p>
+      </div>
+      <span class="mono text-[11px] px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-semibold self-start md:self-auto">
+        Relevé 48h : 21,12 € &bull; Auto-Pause 15m : 0,00 €/h &bull; Hybride IA : &lt; 0,50 €/j
+      </span>
+    </div>
+
+    <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <table class="w-full text-left text-sm text-slate-700">
+        <thead class="bg-slate-50 text-xs text-slate-500 uppercase font-mono border-b border-slate-200">
+          <tr>
+            <th class="py-4 px-6">Service Azure Déployé</th>
+            <th class="py-4 px-6">Relevé Réel 48h (F2)</th>
+            <th class="py-4 px-6">Mode Continu 24h/24 (F2)</th>
+            <th class="py-4 px-6">Mode Auto-Pause 15 min / Hybride</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 text-xs">
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-slate-900">Microsoft Fabric (Capacité F2 &mdash; 2 CU, redimensionnable F4&rarr;F64)</td>
+            <td class="py-3.5 px-6 mono font-bold text-rose-700">19,23 € (~9,60 €/j)</td>
+            <td class="py-3.5 px-6 mono text-slate-700">~292 € / mois</td>
+            <td class="py-3.5 px-6 mono font-bold text-teal-700">~95 € / mois (ou 0,00 € en mode « Fabric seul coupé »)</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-slate-900">Azure Event Hubs &amp; Container Registry (ACR Basic, <code>AcrPull</code> MI)</td>
+            <td class="py-3.5 px-6 mono text-slate-700">1,42 € (1,15 € + 0,27 €)</td>
+            <td class="py-3.5 px-6 mono text-slate-700">~22 € / mois</td>
+            <td class="py-3.5 px-6 mono text-slate-700">~22 € / mois (socle streaming direct H24)</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-slate-900">Azure Cosmos DB Serverless (État, Cache GPS 30m, Audit TTL 90j)</td>
+            <td class="py-3.5 px-6 mono text-slate-700">0,47 €</td>
+            <td class="py-3.5 px-6 mono text-slate-700">~8 à 15 € / mois</td>
+            <td class="py-3.5 px-6 mono text-teal-700">~5 € / mois (facturation stricte à la RU consommée)</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-slate-900">APIM, Azure AI Foundry (LLM + TTS), Azure Maps Gen2 &amp; ACA</td>
+            <td class="py-3.5 px-6 mono font-bold text-teal-700">&lt; 0,01 €</td>
+            <td class="py-3.5 px-6 mono text-slate-700">~5 à 15 € / mois</td>
+            <td class="py-3.5 px-6 mono font-bold text-teal-700">&lt; 5 € / mois (workers désalloués à 0 réplica hors usage)</td>
+          </tr>
+          <tr class="bg-slate-900 text-white font-bold">
+            <td class="py-4 px-6">TOTAL INFRASTRUCTURE CLOUD (SOCLE F2)</td>
+            <td class="py-4 px-6 mono text-amber-300">21,12 €</td>
+            <td class="py-4 px-6 mono text-slate-200">~330 € à 345 € / mois</td>
+            <td class="py-4 px-6 mono text-teal-300">~125 € / mois (~30 €/mois en mode Fabric 0 €/h &bull; IA ON)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-xs space-y-2 text-amber-950">
+        <div class="font-bold flex items-center gap-2 text-amber-900">
+          <i class="fa-solid fa-power-off text-amber-600"></i> Auto-Pause 15 min &amp; Verrouillage Manuel
+        </div>
+        <p class="leading-relaxed">
+          Après <strong>15 min d'inactivité</strong> (en ignorant les sondes passives <code>?passive=1</code>), <code>job-tourcontrole-finops</code> coupe via ARM les deux workers Container Apps (<code>0</code> réplica) et suspend la capacité Fabric de test. Le retour actif d'un opérateur relance le pipeline (grâce anti-conflit de 95 s), tandis qu'un <strong>arrêt manuel</strong> maintient un verrou strict à <code>0,00 €/h</code> révocable uniquement par <code>Admin.All</code> (journalisé sur <code>oid</code>).
+        </p>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-cyan-50 border border-cyan-200 text-xs space-y-2 text-cyan-950">
+        <div class="font-bold flex items-center gap-2 text-cyan-900">
+          <i class="fa-solid fa-leaf text-cyan-600"></i> Mode Hybride « Fabric 0 €/h &bull; IA Active »
+        </div>
+        <p class="leading-relaxed">
+          En un clic depuis la bannière ou l'Onglet 9 (<code>/api/finops/fabric-only-power</code>), vous suspendez <strong>uniquement la capacité Fabric F2 (0,00 €/h)</strong> tout en gardant actifs le Simulateur, Event Hubs direct, Cosmos DB et les <strong>4 Agents IA LangGraph</strong> (coupe-circuit KQL local automatique de 180 s).
+        </p>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-teal-50 border border-teal-200 text-xs space-y-2 text-teal-950">
+        <div class="font-bold flex items-center gap-2 text-teal-900">
+          <i class="fa-solid fa-up-right-and-down-left-from-center text-teal-600"></i> Protection <code>CLIENT_SHARED</code> &amp; F2&rarr;F64
+        </div>
+        <p class="leading-relaxed">
+          Si l'espace de travail est rattaché à une capacité partagée existante du client (mode <strong>Capacité Client / Protégée</strong>), le Watchdog s'interdit matériellement toute suspension. Un simulateur intégré permet en outre de redimensionner le SKU à chaud de <strong>F2 (≤ 250 véh.)</strong> jusqu'à <strong>F64 (50 000+ véh.)</strong> en ~60 s sans perte de données.
+        </p>
+      </div>
+    </div>
+
+    <!-- Encadré dédié : Fonctionnement du Mode FinOps en Connexion Données PRO (PRODUCTION) -->
+    <div class="p-6 rounded-2xl bg-white border-2 border-emerald-200 shadow-sm space-y-4 text-xs">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+        <div>
+          <span class="mono text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold">Production Réelle &bull; Connecteurs GPS / TMS</span>
+          <h4 class="text-base font-black text-slate-900 mt-1 flex items-center gap-2">
+            <i class="fa-solid fa-plug-circle-check text-emerald-600"></i>
+            <span>Fonctionnement du Mode FinOps en « Connexion Données PRO » (<code>PRODUCTION</code>)</span>
+          </h4>
+          <p class="text-slate-600 mt-0.5 leading-relaxed">
+            Sépare la collecte continue des positions GPS (légère et ouverte 24h/24) des moteurs d'analyse coûteux (Microsoft Fabric et workers IA), afin d'éviter les dépenses nocturnes sans rejeter les boîtiers clients.
+          </p>
+        </div>
+        <span class="mono text-[10.5px] px-3 py-1 rounded-xl bg-slate-900 text-emerald-300 font-bold self-start md:self-auto shrink-0">
+          HTTP 202 24/7 &bull; Safety Lock P3/HITL &bull; Wake-on-Critical
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="font-bold text-slate-900 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-emerald-600 text-white mono text-[10px] font-black flex items-center justify-center shrink-0">1</span>
+            <span>Auto-détection Capacité Dédiée vs Partagée</span>
+          </div>
+          <p class="text-slate-600 leading-relaxed">
+            À l'activation du mode PRO, <code>worker-simulateur</code> passe à <code>0</code> réplica. Si la capacité Fabric est dédiée (aucun autre workspace détecté), les modes <strong>Fabric 0 €/h &bull; IA ON</strong> et <strong>Auto-Pause 15 min</strong> restent disponibles ; si elle est partagée, la protection <code>CLIENT_SHARED</code> s'active automatiquement.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="font-bold text-slate-900 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-cyan-600 text-white mono text-[10px] font-black flex items-center justify-center shrink-0">2</span>
+            <span>Collecte 24/7 Découplée (<code>HTTP 202</code>)</span>
+          </div>
+          <p class="text-slate-600 leading-relaxed">
+            Pendant une veille FinOps (<code>0 €/h</code>), <code>POST /api/telemetry/ingest</code> ne renvoie pas d'erreur <code>503</code> : les trames GPS nominales sont enregistrées dans Cosmos DB Serverless en <code>202 Accepted</code> sans réinitialiser le minuteur d'inactivité opérateur ni réveiller les workers.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+          <div class="font-bold text-amber-950 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-amber-600 text-white mono text-[10px] font-black flex items-center justify-center shrink-0">3</span>
+            <span>Verrou Métier (<code>Safety Lock</code>)</span>
+          </div>
+          <p class="text-amber-950/85 leading-relaxed">
+            Avant toute extinction automatique de 15 minutes (API ou Job Cron ACA), <code>evaluate_finops_safety_lock_sync</code> interroge Cosmos DB et reporte la mise en veille tant qu'un dossier <code>PENDING_HITL</code>, une dérogation opérateur ou un incident critique <code>P3</code> récent (&le; 2 h) demeure ouvert.
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+          <div class="font-bold text-emerald-950 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-rose-600 text-white mono text-[10px] font-black flex items-center justify-center shrink-0">4</span>
+            <span>Réveil d'Urgence (<code>Wake-on-Critical</code>)</span>
+          </div>
+          <p class="text-emerald-950/85 leading-relaxed">
+            Si une trame entrante en veille porte une anomalie <code>P3</code>, un mot-clé vital (excursion &gt; +8 °C, prise béton, cabine bloquée, BAU) ou <code>override: true</code>, <code>trigger_wake_on_critical_sync</code> réveille uniquement <code>worker-agent-ia</code> sur Event Hubs direct en laissant Fabric F2 en pause à <code>0 €/h</code>.
+          </p>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left text-xs text-slate-700">
+          <thead class="bg-slate-100 text-[10.5px] uppercase font-mono text-slate-600 border-b border-slate-200">
+            <tr>
+              <th class="py-2.5 px-4">Scénario Terrain (Mode PRO)</th>
+              <th class="py-2.5 px-4">Réponse API Boîtiers / TMS</th>
+              <th class="py-2.5 px-4">État <code>worker-agent-ia</code></th>
+              <th class="py-2.5 px-4">État Capacité Fabric Dédiée</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 bg-white">
+            <tr>
+              <td class="py-2.5 px-4 font-semibold text-slate-900">Journée &mdash; Véhicules à l'heure (sous franchise SLA)</td>
+              <td class="py-2.5 px-4 mono text-emerald-700">202 Accepted (Cosmos + Carte)</td>
+              <td class="py-2.5 px-4">Actif &bull; Filtrage Edge Gating (<code>0 token</code>)</td>
+              <td class="py-2.5 px-4">Actif ou <code>0 €/h</code> (mode <em>IA seule</em>)</td>
+            </tr>
+            <tr>
+              <td class="py-2.5 px-4 font-semibold text-slate-900">Nuit / Week-end &mdash; Trajets normaux en veille FinOps</td>
+              <td class="py-2.5 px-4 mono text-emerald-700">202 Accepted (sans réveil)</td>
+              <td class="py-2.5 px-4 mono text-slate-500">Endormi (0 réplica &bull; 0 €/h)</td>
+              <td class="py-2.5 px-4 mono text-teal-700 font-bold">En pause (0,00 €/h)</td>
+            </tr>
+            <tr>
+              <td class="py-2.5 px-4 font-semibold text-rose-800">Nuit / Week-end &mdash; Urgence <code>P3</code> ou <code>override: true</code></td>
+              <td class="py-2.5 px-4 mono text-rose-700 font-bold">202 Accepted + Wake-on-Critical</td>
+              <td class="py-2.5 px-4 font-semibold text-emerald-800">Réveil ARM auto &rarr; Analyse IA</td>
+              <td class="py-2.5 px-4 mono text-teal-700 font-bold">Maintenu en pause (0,00 €/h)</td>
+            </tr>
+            <tr>
+              <td class="py-2.5 px-4 font-semibold text-amber-900">Crise <code>P3</code> / Arbitrage <code>PENDING_HITL</code> non tranché</td>
+              <td class="py-2.5 px-4 mono text-emerald-700">202 Accepted (suivi continu)</td>
+              <td class="py-2.5 px-4 font-semibold text-amber-800">Maintenu actif (<code>Safety Lock</code>)</td>
+              <td class="py-2.5 px-4">Selon le mode choisi par l'exploitant</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5 : Cartographie Exacte des 12 Onglets, Connexion Données PRO & Audio IA -->
+  <section id="onglets" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-4 gap-2">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-table-columns text-cyan-600"></i> 5. Architecture du Cockpit (6 Onglets Opérations + 6 Onglets Admin), Connexion PRO &amp; Audio IA
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Organisation réelle de l'interface SPA (<code>index.html</code> + 8 modules ES6), des 3 connecteurs clients réels et des 23 guides vocaux embarqués (dont 2 guides transversaux FinOps &amp; Matrice SKU).</p>
+      </div>
+      <span class="mono text-[11px] px-3 py-1 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200 font-semibold self-start md:self-auto">
+        23 Guides MP3 &bull; LLM TTS Nova 1X &bull; Glossaire 57 Termes
+      </span>
+    </div>
+
+    <!-- 3 Modes d'Ingestion (Atelier Connexion Données PRO) -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="p-4 rounded-xl bg-white border border-emerald-200 shadow-sm">
+        <div class="text-xs font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-file-csv text-emerald-600"></i> Input PRO #1 &mdash; Import CSV / Excel Auto-Mappé</div>
+        <p class="text-[11px] text-slate-600 mt-1">Ordre de colonnes libre (<code>;</code>, <code>,</code> ou Tab), géocodage automatique d'une simple ville française sans coordonnées GPS, ajout du préfixe métier et hachage RGPD des chauffeurs (flottes + lots de 1 000 dépôts SLA via <code>/api/depots/bulk</code>).</p>
+      </div>
+      <div class="p-4 rounded-xl bg-white border border-cyan-200 shadow-sm">
+        <div class="text-xs font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up text-cyan-600"></i> Input PRO #2 &mdash; API HTTPS Temps Réel</div>
+        <p class="text-[11px] text-slate-600 mt-1">Connecteurs pré-remplis (JSON, Python Webfleet/Samsara/Geotab, PowerShell, cURL) sur <code>POST /api/telemetry/ingest</code> (réponse découplée <code>HTTP 202 Accepted</code> 24h/24 même en veille <code>0 €/h</code> + bris de veille <code>Wake-on-Critical</code> sur urgence P3) avec votre jeton Bearer Entra ID, plus <strong>jeu d'essai guidé en 1 clic de 10 machines (7 nominales + 3 HITL)</strong>.</p>
+      </div>
+      <div class="p-4 rounded-xl bg-white border border-indigo-200 shadow-sm">
+        <div class="text-xs font-bold text-slate-900 flex items-center gap-2"><i class="fa-solid fa-bolt text-indigo-600"></i> Input PRO #3 &mdash; Streaming Azure Event Hubs &amp; Fabric</div>
+        <p class="text-[11px] text-slate-600 mt-1">Producteur IoT haute cadence AMQP / Kafka vers <code>fleet-telemetry</code> sous Entra ID RBAC (0 clé SAS), alimentant en double écoute <code>worker-agent-ia</code> (carte live) et <code>Eventstream</code> / KQL Eventhouse (250 à 50 000+ véhicules).</p>
+      </div>
+    </div>
+
+    <!-- Grille des 12 Onglets Réels (6 Navigation Principale + 6 Administration Admin.All) -->
+    <div class="space-y-2.5">
+      <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Navigation Principale &mdash; Exploitation &amp; Décision (6 Onglets)</div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200"><span class="mono font-bold text-cyan-700">01.</span> <strong>Tour de Contrôle :</strong> Carte GPS live (4 thèmes mémorisés), 5 filtres globaux synchronisés, mode Flotte/Mixte/Journal, synthèse vocale et <strong>export PDF HD Carte + Fiche Véhicule</strong>.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200"><span class="mono font-bold text-rose-700">02.</span> <strong>Arbitrages &amp; Suivi (HITL) :</strong> File sans plafond des dossiers critiques (&gt; seuil € ou P3), carte dédiée isolée/globale, actions unitaires ou groupées (<em>Maintenir</em> / <em>Reporter</em>) et rapport PDF certifié.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200"><span class="mono font-bold text-cyan-700">03.</span> <strong>Carte Plein Écran :</strong> Barre ergonomique sur 2 lignes, cadrage <em>Centrer France / Zoom véhicules</em>, <strong>halos radar animés sur les dernières alertes</strong>, popover flottant et <strong>alerte vocale P3 automatique</strong>.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200"><span class="mono font-bold text-indigo-700">04.</span> <strong>Dashboard Direction :</strong> 6 KPI exécutifs (ponctualité, autonomie IA, pénalités évitées, solde net), 4 graphiques Chart.js, barème SLA dynamique et exports CSV / PDF Comex.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200"><span class="mono font-bold text-blue-700">05.</span> <strong>Historique &amp; Coûts :</strong> Registre horodaté sur 90 jours (pagination 50/100/250, filtres dates/heures/décisions) et réédition à la demande des certificats PDF d'arbitrage.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-slate-200"><span class="mono font-bold text-emerald-700">06.</span> <strong>Gestion Flotte &amp; Parc :</strong> Référentiel hybride (statique + stream), import/export CSV rapide, suppression définitive anti-résurrection et restauration en 1 clic des 30 véhicules démo.</div>
+      </div>
+
+      <div class="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 pt-2">Gouvernance &amp; Configuration &mdash; Verrouillage Strict sur le Rôle <code>Admin.All</code> (6 Onglets)</div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+        <div class="p-3.5 rounded-xl bg-white border border-emerald-200"><span class="mono font-bold text-emerald-700">07.</span> <strong>Simuler Mon Camion / Véhicule :</strong> Scénarios qualifiés adaptés au métier actif, tableau pédagogique des règles 0-Token / Auto / HITL et <strong>Radio de Bord</strong> par dictée vocale microphone.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-amber-200"><span class="mono font-bold text-amber-700">08.</span> <strong>Usage IA &amp; Tokens :</strong> Registre légal RGPD (Art. 5, 22, 30) &amp; EU AI Act (Art. 12–14, 50) agrégeant <code>HISTORY_USAGE</code> (AUTO + HITL + Voix TTS), modale forensique Prompt/JSON et exports CSV/JSON/PDF.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-indigo-200"><span class="mono font-bold text-indigo-700">09.</span> <strong>Règles &amp; Paramètres :</strong> Gestion SKU Fabric F2&rarr;F64, 4 accordéons (FinOps, 13 métiers, SLA &amp; CSV dépôts, Modèle Foundry Canary + Voix TTS + Cadenceur) + vues animées <em>Architecture Live</em> &amp; <em>Topologie Agents</em>.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-rose-200"><span class="mono font-bold text-rose-700">10.</span> <strong>Droits &amp; Administration :</strong> Matrice RBAC applicative à 4 profils, masquage par défaut (<code>***</code>) des données stratégiques, aperçu <em>Simuler 0 droit</em> et assistant d'accès RBAC Microsoft Foundry.</div>
+        <div class="p-3.5 rounded-xl bg-white border border-purple-200"><span class="mono font-bold text-purple-700">11.</span> <strong>Studio Personnalisation :</strong> Parcours guidé en 5 étapes sans code (13 modèles, vocabulaire, agents spécialistes sur mesure, ton des synthèses, banc d'essai à blanc et export/import Pack <code>.json</code>).</div>
+        <div class="p-3.5 rounded-xl bg-white border border-cyan-200"><span class="mono font-bold text-cyan-700">12.</span> <strong>Connexion Données PRO :</strong> Schéma d'architecture interactif HD à <strong>8 blocs cliquables</strong> et assistant en 3 étapes (pilote automatique interne + connecteurs CSV, API HTTPS et Event Hubs).</div>
+      </div>
+    </div>
+
+    <!-- Encadré Audio Multimodal & Aide Contextuelle -->
+    <div class="p-5 rounded-2xl bg-gradient-to-r from-cyan-950 via-slate-900 to-indigo-950 text-slate-100 border border-slate-800 text-xs space-y-2">
+      <div class="font-bold text-cyan-300 flex items-center gap-2">
+        <i class="fa-solid fa-headphones"></i> Aide Contextuelle Globale (<code>?</code>), 23 Guides Vocaux MP3, Synthèse LLM TTS (<code>gpt-4o-mini-tts</code>) &amp; Glossaire 55 Termes
+      </div>
+      <p class="text-slate-300 leading-relaxed">
+        L'aide n'occupe plus un onglet passif : elle est accessible partout via la touche <code>?</code>, le bouton global supérieur et la bulle <code>?</code> dédiée à chaque vue, complétée par un <strong>Glossaire Exécutif Direction de 57 termes</strong>. La plateforme embarque <strong>23 voix-off MP3 pré-enregistrées</strong> (12 onglets + 5 étapes Studio + 4 sections du Moteur de Règles + 2 guides transversaux Principe FinOps &amp; Capacités SKU Fabric) lues dans un <strong>mini-lecteur flottant non-bloquant</strong> qui laisse l'écran 100 % interactif pendant l'écoute. En exploitation, les événements du Journal peuvent être lus par <strong>Azure AI Foundry TTS (<code>gpt-4o-mini-tts</code>, voix Nova cadence 1X, cache SHA-256 et journalisation EU AI Act)</strong> avec repli instantané à 0 token sur la synthèse vocale du navigateur.
+      </p>
+    </div>
+  </section>
+
+  <!-- SECTION 6 : Sécurité Zero-Trust, Durcissement SSI CAC 40 & Déploiement Zero-Touch -->
+  <section id="securite" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-4 gap-2">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-shield-halved text-emerald-600"></i> 6. Homologation Zero-Trust, Durcissement SSI CAC 40 (<code>QW-01..05</code>) &amp; Portail Zero-Touch
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Architecture auditée pour les comités RSSI et DPO Grands Comptes : 0 secret statique, conteneur non-root, KQL paramétré et recette automatisée à 100 %.</p>
+      </div>
+      <span class="mono text-[11px] px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold self-start md:self-auto">
+        UID 10001 Non-Root &bull; KQL Paramétré &bull; 26/26 Pytest
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Matrice Zero-Trust & Conformité -->
+      <div class="p-6 rounded-2xl bg-white border border-emerald-200 shadow-sm space-y-3">
+        <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+          <i class="fa-solid fa-lock text-emerald-600"></i> Contrôles SSI, OWASP, RGPD &amp; EU AI Act Vérifiés
+        </h4>
+        <ul class="space-y-2 text-xs text-slate-600 leading-relaxed">
+          <li><strong class="text-slate-900">SSO Entra ID (OAuth2 PKCE) &amp; RBAC <em>Fail-Closed</em> :</strong> Validation JWT RS256 (cache singleton JWKS par tenant, rejet cross-tenant, identifiant immuable <code>oid</code>/<code>sub</code>), écran initial verrouillé (<code>ct-zt-locked</code>), WebSocket authentifié (code <code>1008</code>) et zéro auto-promotion du premier connecté (<code>ALLOW_INITIAL_ADMIN_BOOTSTRAP=false</code>, verrouillé sur <code>ADMIN_USER_OBJECT_ID</code>).</li>
+          <li><strong class="text-slate-900">CSP Durcie, Sonde Passive &amp; Image Multi-Stage Non-Root :</strong> 8 modules ES6 externes (0 script inline, 0 attribut <code>on*=</code>), retrait des schémas non chiffrés <code>http:</code> et <code>ws:</code> en production (option sans CDN <code>CSP_STRICT_SELF_HOSTED=true</code>), sonde <code>GET /health</code> passive en lecture seule (bootstrap KQL isolé sur <code>POST /api/admin/kql/ensure</code> sous <code>Admin.All</code>) et image Docker sans compilateur exécutée sous <code>appuser</code> (<code>UID 10001</code>).</li>
+          <li><strong class="text-slate-900">Managed Identity Partout &amp; Anti-Injection KQL :</strong> <code>DefaultAzureCredential</code> sur Cosmos DB (flotte + cache Maps compatible <code>disableLocalAuth=true</code>), Event Hubs, ACR (<code>AcrPull</code>) et Kusto, requêtes KQL typées via <code>ClientRequestProperties</code> et ingestion SDK managée (<code>Streaming</code> / <code>Queued</code>, sans <code>.ingest inline</code>).</li>
+          <li><strong class="text-slate-900">Confidentialité DPO &amp; Auditabilité EU AI Act :</strong> Capture brute des messages OpenTelemetry désactivée par défaut (<code>CAPTURE_MESSAGE_CONTENT=false</code>), journalisation cliente bloquée (<code>ALLOW_CLIENT_USAGE_LOG=false</code>, <code>403</code>) et <strong>26/26 tests unitaires <code>pytest</code></strong> + <strong>17 contrôles HTTPS</strong>.</li>
+        </ul>
+      </div>
+
+      <!-- Déploiement Zero-Touch OIDC & Portail E2EE -->
+      <div class="p-6 rounded-2xl bg-white border border-rose-200 shadow-sm space-y-4">
+        <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+          <i class="fa-solid fa-rocket text-rose-600"></i> Portail d'Installation Zero-Touch &amp; GitOps OIDC
+        </h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Déploiement souverain autonome depuis Azure Cloud Shell ou poste d'administration via <code>deploy/install-portal.html</code> et <code>deploy/deploy_full_stack.ps1</code> (mode souverain sans relais externe par défaut, ou suivi visuel chiffré de bout en bout <strong>E2EE AES-GCM 256 bits</strong>) :
+        </p>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-2.5">
+          <p class="font-semibold text-slate-900">Pré-audit non destructif (~30 s) &amp; déploiement complet :</p>
+          <pre class="p-3 rounded-lg bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto"># 1. Pré-contrôle des quotas, providers &amp; droits (~30 s)
+pwsh ./deploy/deploy_full_stack.ps1 -Location "swedencentral" `
+  -FabricCapacityMode "DEDICATED_TEST" -CheckOnly
+
+# 2. Déploiement Full-Stack (~30 min avec Fabric RTI) ou CI/CD OIDC
+pwsh ./deploy/setup_cicd.ps1 -Location "swedencentral"</pre>
+          <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-600">
+            <li>Provisionnement Bicep moindre privilège (<code>--admin-enabled false</code> sur ACR, RBAC granulaire des workers dans <code>finops-workers-rbac.bicep</code> et job cron <code>job-tourcontrole-finops</code>).</li>
+            <li>Création de l'App Registration Entra ID PKCE, fédération OIDC GitHub Actions et verrouillage initial <code>Admin.All</code> sur le seul <code>ADMIN_USER_OBJECT_ID</code>.</li>
+            <li>Préchauffage anti-Cold-Start et validation finale via <code>pwsh ./deploy/run_recette_https.ps1</code>.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 7 : Répartition Technique & Fiches Composants -->
+  <section id="repartition" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-6">
+    <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-file-code text-slate-800"></i> 7. Répartition de l'Architecture &amp; Composants Clés du Dépôt (v1.0.1)
+        </h3>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <table class="w-full text-left text-sm text-slate-700">
+        <thead class="bg-slate-50 text-xs text-slate-500 uppercase font-mono border-b border-slate-200">
+          <tr>
+            <th class="py-4 px-6 w-1/4">Couche Système</th>
+            <th class="py-4 px-6 w-1/3">Modules &amp; Fichiers Clés</th>
+            <th class="py-4 px-6 w-5/12">Responsabilités Techniques</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-4 px-6 align-top font-bold text-slate-900">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-2"></span>API FastAPI, Graphe 4-Agents, Voix TTS &amp; Sécurité ARM
+            </td>
+            <td class="py-4 px-6 align-top font-mono text-xs">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">main.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">agent_graph.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">api/routes.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">api/tts_foundry_routes.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">core/security.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">core/finops_workers_lifecycle.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">core/finops_watchdog_job.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">state_store.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">fabric_kql_service.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-cyan-800">domain_fleets.py</span>
+              </div>
+            </td>
+            <td class="py-4 px-6 text-xs text-slate-600 leading-relaxed">
+              Orchestration LangGraph Fan-Out/Fan-In (&lt; 5 s), routage APIM prioritaire &rarr; Foundry Direct, validation Canary des modèles, synthèse vocale Foundry (<code>gpt-4o-mini-tts</code> + cache SHA-256), KQL paramétré avec coupe-circuit 180 s, cache routier Cosmos DB sous Managed Identity, upsert CSV dépôts (<code>/api/depots/bulk</code>), cycle de vie ARM Auto-Pause 15 min / mode hybride Fabric 0 €/h et sécurité JWT RS256 Fail-Closed.
+            </td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-4 px-6 align-top font-bold text-slate-900">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 mr-2"></span>Streaming Temps Réel &amp; Bascule Event Hubs / Fabric
+            </td>
+            <td class="py-4 px-6 align-top font-mono text-xs">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-amber-800">fabric_agent_consumer.py</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-amber-800">fabric_realtime_simulator.py</span>
+              </div>
+            </td>
+            <td class="py-4 px-6 text-xs text-slate-600 leading-relaxed">
+              Double transport dynamique (Fabric Eventstream <code>es-fleet-telemetry</code> ou bascule directe sur Azure Event Hubs <code>fleet-telemetry</code> lorsque Fabric F2 est en pause). Edge Gating 0-Token, cadenceur dynamique pilotable à chaud (2 min par défaut, désactivé en mode <code>PRODUCTION</code>), gel GPS des scènes HITL, protection <code>COSMOS RACE-GUARD</code> et auto-réparation des polylignes Azure Maps.
+            </td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-4 px-6 align-top font-bold text-slate-900">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-500 mr-2"></span>Cockpit SPA 12 Onglets (8 Modules ES6 &amp; 21 Voix MP3)
+            </td>
+            <td class="py-4 px-6 align-top font-mono text-xs">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">index.html</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">css/style.css</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/main.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/portal-inline.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/map.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/auth.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/domain.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/rules.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/state.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">js/utils.js</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-indigo-800">assets/voice/*</span>
+              </div>
+            </td>
+            <td class="py-4 px-6 text-xs text-slate-600 leading-relaxed">
+              Interface modulaire conforme CSP stricte (zéro JS inline), Carte Plein Écran 2 lignes avec halos radar et alerte vocale P3, Dashboard Direction Chart.js, Studio 13 métiers, atelier <em>Connexion Données PRO</em> à schéma interactif 8 blocs, masquage stratégique (<code>***</code>), export PDF HD Carte + Véhicule, 21 guides audio MP3 et Glossaire 55 termes.
+            </td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-4 px-6 align-top font-bold text-slate-900">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-600 mr-2"></span>Conteneur Non-Root, IaC Bicep, Tests &amp; Homologation
+            </td>
+            <td class="py-4 px-6 align-top font-mono text-xs">
+              <div class="flex flex-wrap gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-bold">Dockerfile</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">deploy/main.bicep</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">deploy/finops-workers-rbac.bicep</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">deploy/install-portal.html</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">tests/unit/*</span>
+                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">Docs/* &amp; SECURITY.md</span>
+              </div>
+            </td>
+            <td class="py-4 px-6 text-xs text-slate-600 leading-relaxed">
+              Image Docker multi-stage non-root (<code>appuser</code> UID <code>10001</code>), portail Zero-Touch E2EE 256 bits, pipeline GitOps OIDC (Ruff 0 erreur, 26/26 tests <code>pytest</code>, 17 contrôles HTTPS <code>run_recette_https.ps1</code>), dossier d'homologation CAC 40 PDF/Markdown et licence Apache 2.0 (<code>LICENSE</code> &amp; <code>NOTICE</code>).
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 8 : Variables d'Environnement (.env) & Licence Open Source Apache 2.0 -->
+  <section id="env" class="max-w-7xl mx-auto px-6 py-12 w-full space-y-8">
+    <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+      <div>
+        <h3 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+          <i class="fa-solid fa-key text-amber-600"></i> 8. Variables d'Environnement, Secrets Key Vault &amp; Licence Apache 2.0
+        </h3>
+        <p class="text-xs text-slate-500 mt-1">Variables exactes lues par le runtime Python <code>v1.0.1</code> (injectées via Azure Key Vault RBAC &amp; Managed Identities en production).</p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <table class="w-full text-left text-sm text-slate-700">
+        <thead class="bg-slate-50 text-xs text-slate-500 uppercase font-mono border-b border-slate-200">
+          <tr>
+            <th class="py-4 px-6 w-1/4">Variable / Secret</th>
+            <th class="py-4 px-6 w-1/3">Service &amp; Rôle</th>
+            <th class="py-4 px-6 w-5/12">Provisionnement &amp; Repli FinOps / Sécurité</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 font-mono text-xs">
+          <tr class="hover:bg-slate-50/70 transition bg-emerald-50/30">
+            <td class="py-3.5 px-6 font-bold text-emerald-800">ENTRA_TENANT_ID, ENTRA_CLIENT_ID &amp; ADMIN_USER_OBJECT_ID</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">SSO Zero-Trust Entra ID (PKCE + JWKS RS256) &amp; Verrou Admin</td>
+            <td class="py-3.5 px-6 text-emerald-800 font-sans font-semibold"><i class="fa-solid fa-robot mr-1"></i> Injectés par Bicep/OIDC ; <code>ALLOW_INITIAL_ADMIN_BOOTSTRAP=false</code> en production.</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition bg-amber-50/30">
+            <td class="py-3.5 px-6 font-bold text-amber-800">COSMOS_ENDPOINT (&amp; DefaultAzureCredential)</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">État flotte, cache routier Maps, Packs métiers, RBAC &amp; TTL 90j</td>
+            <td class="py-3.5 px-6 text-amber-800 font-sans font-semibold"><i class="fa-solid fa-robot mr-1"></i> Compatible <code>disableLocalAuth=true</code> (Managed Identity partout) + Mirroring OneLake.</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-indigo-800">AZURE_APIM_ENDPOINT, AZURE_OPENAI_ENDPOINT &amp; DEPLOYMENT_NAME</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">Passerelle APIM primaire &amp; Inférence Azure AI Foundry (LLM + TTS)</td>
+            <td class="py-3.5 px-6 text-slate-600 font-sans">APIM sollicitée en priorité puis Foundry Direct (repli <code>gpt-4o-mini</code>, support <code>gpt-5-mini</code> / <code>gpt-5.4-mini</code> / <code>gpt-4.1-mini</code> + <code>gpt-4o-mini-tts</code>).</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition bg-cyan-50/30">
+            <td class="py-3.5 px-6 font-bold text-cyan-800">AZURE_MAPS_SUBSCRIPTION_KEY &amp; CACHE_TTL_SECONDS</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">Routage trafic Azure Maps Gen2 &amp; Cache Cosmos DB (<code>1800 s</code>)</td>
+            <td class="py-3.5 px-6 text-cyan-800 font-sans font-semibold"><i class="fa-solid fa-robot mr-1"></i> Clé Key Vault + cache 30 min (120 pts) + Mode Éco GPS Haversine à 0 € hors aléa.</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-cyan-800">EVENTHUB_NAMESPACE / FABRIC_EVENTSTREAM_CONNECTION_STRING</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">Streaming temps réel Eventstream &amp; Bascule directe Event Hubs</td>
+            <td class="py-3.5 px-6 text-slate-600 font-sans">Supporte Entra ID RBAC sans clé SAS (<code>fleet-telemetry</code>) et la bascule auto en mode <em>Fabric 0 €/h</em>.</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-purple-800">FABRIC_KQL_QUERY_URI &amp; FABRIC_CAPACITY_ID</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">Requêtes KQL paramétrées, Coupe-circuit 180 s &amp; Pilotage SKU F2&rarr;F64</td>
+            <td class="py-3.5 px-6 text-slate-600 font-sans">Timeout court <code>4,5 s</code>, coupe-circuit auto si capacité en pause et protection <code>CLIENT_SHARED</code>.</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-slate-800">HITL_THRESHOLD_EUR, TRUCK_AI_COOLDOWN_SECONDS &amp; OPERATION_MODE</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">Seuil HITL (<code>300 €</code>), Cooldown véhicule (<code>180 s</code>) &amp; Mode <code>PRODUCTION</code></td>
+            <td class="py-3.5 px-6 text-slate-600 font-sans">En mode <code>PRODUCTION</code>, coupe le simulateur et bloque toute surcharge <code>SimTargetOutcome</code>.</td>
+          </tr>
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="py-3.5 px-6 font-bold text-emerald-900">OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT &amp; CSP_STRICT_SELF_HOSTED</td>
+            <td class="py-3.5 px-6 text-slate-700 font-sans">Confidentialité RGPD des traces OpenTelemetry &amp; Mode CSP auto-hébergé</td>
+            <td class="py-3.5 px-6 text-slate-600 font-sans">Défaut <code>false</code> sur la capture brute des prompts OTel (DPO) ; <code>CSP_STRICT_SELF_HOSTED=true</code> coupe tout CDN externe.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Encadré Gouvernance Open Source Apache 2.0 -->
+    <div class="p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-teal-950 text-white border border-slate-800 shadow-md flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+      <div class="space-y-2 max-w-4xl">
+        <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-teal-500/20 border border-teal-400/40 text-teal-300 text-[11px] font-mono font-semibold">
+          <i class="fa-solid fa-code-branch"></i> OPEN SOURCE &mdash; LICENCE APACHE 2.0 SANS RESTRICTION COMMERCIALE
+        </div>
+        <h4 class="text-lg font-extrabold tracking-tight">Utilisez gratuitement, façonnez à votre métier et enrichissez librement</h4>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Vous pouvez déployer <strong>Tour de Contrôle IA v1.0.1</strong> gratuitement en production commerciale sur votre propre Cloud Azure, personnaliser ses 13 modèles sectoriels ou ajouter de nouveaux agents métiers sans verrou éditeur. Conformément à la licence <strong>Apache 2.0 (section 4)</strong>, toute redistribution du code (original ou modifié) doit simplement conserver les fichiers <code>LICENSE</code> et <code>NOTICE</code> mentionnant la paternité de l'initiateur du projet (<strong>Moïse Tossou</strong>) et indiquer les fichiers ayant été modifiés.
+        </p>
+      </div>
+      <div class="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0 w-full lg:w-auto">
+        <a href="https://github.com/moisetossou-ai/azure-ai-control-tower" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs text-center transition flex items-center justify-center gap-2">
+          <i class="fa-brands fa-github text-sm"></i> Dépôt GitHub Officiel
+        </a>
+        <a href="https://github.com/moisetossou-ai/azure-ai-control-tower/releases/tag/v1.0.1" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 font-mono font-semibold text-xs text-center transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-box-open"></i> Release Enterprise v1.0.1
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 bg-white px-6 py-6 text-xs text-slate-500 mt-auto">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div>
+        <strong>Tour de Contrôle IA v1.0.1 &mdash; Enterprise Edition</strong> &bull; 13 Métiers, LangGraph, Microsoft Fabric RTI, APIM, Azure Maps Gen2 &amp; Azure AI Foundry
+      </div>
+      <div class="text-slate-500 font-medium">
+        &copy; 2026 Moïse Tossou (Architecte Solutions IA &amp; Directeur de Projets IT) &mdash; Distribué sous Licence Open Source Apache 2.0
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

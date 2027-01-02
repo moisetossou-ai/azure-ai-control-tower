@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Console Interactive d'Homologation RSSI — Tour de Contrôle IA (v30)</title>
+  <style>
+    :root {
+      --bg-app: #f8fafc;
+      --bg-card: #ffffff;
+      --stage-dark: #1e222a;
+      --stage-card: #141821;
+      --border-light: #e2e8f0;
+      --border-med: #cbd5e1;
+      --text-main: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --azure-blue: #0284c7;
+      --azure-blue-dark: #0369a1;
+      --azure-soft: #f0f9ff;
+      --cyan-veh: #38bdf8;
+      --amber-sel: #f59e0b;
+      --emerald-txt: #047857;
+      --emerald-bg: #ecfdf5;
+      --emerald-bdr: #a7f3d0;
+      --amber-txt: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-bdr: #fde68a;
+      --indigo-txt: #4338ca;
+      --indigo-bg: #eef2ff;
+      --indigo-bdr: #c7d2fe;
+      --rose-txt: #be123c;
+      --rose-bg: #fff1f2;
+      --rose-bdr: #fecdd3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-body);
+      min-height: 100vh;
+      display: flex;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes radarPulse {
+      0% { transform: scale(0.82); opacity: 0.85; }
+      70% { transform: scale(1.65); opacity: 0.12; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+
+    /* --- BARRE LATÉRALE TOUR DE CONTRÔLE IA (v30) --- */
+    aside.tc-sidebar {
+      width: 286px;
+      background: rgba(255, 255, 255, 0.98);
+      border-right: 1px solid var(--border-light);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      padding: 14px 15px;
+      transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), padding 0.2s ease;
+      z-index: 40;
+    }
+    body.is-collapsed aside.tc-sidebar {
+      width: 74px;
+      padding: 14px 8px;
+    }
+    .collapse-btn {
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border-light);
+      background: #f8fafc;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      margin-bottom: 11px;
+      transition: all 0.15s ease;
+    }
+    .collapse-btn:hover { background: #f1f5f9; color: var(--text-main); }
+    body.is-collapsed .collapse-btn { justify-content: center; padding: 7px 0; }
+    body.is-collapsed .hide-when-collapsed { display: none !important; }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    body.is-collapsed .brand-header { justify-content: center; }
+    .logo-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--text-main);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 3px;
+      flex-wrap: nowrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6.5px;
+      border-radius: 9999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border: 1px solid transparent;
+    }
+    .pill-emerald { background: var(--emerald-bg); color: var(--emerald-txt); border-color: var(--emerald-bdr); }
+    .pill-cyan { background: #ecfeff; color: #155e75; border-color: #a5f3fc; }
+    .pill-indigo { background: var(--indigo-bg); color: var(--indigo-txt); border-color: var(--indigo-bdr); }
+    .pill-amber { background: var(--amber-bg); color: var(--amber-txt); border-color: var(--amber-bdr); }
+    .pill-rose { background: var(--rose-bg); color: var(--rose-txt); border-color: var(--rose-bdr); }
+    .pill-slate { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+
+    .nav-kicker {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      padding: 13px 8px 6px;
+    }
+    .nav-stack { display: flex; flex-direction: column; gap: 4px; }
+    .nav-tab-btn {
+      width: 100%;
+      padding: 10px 11px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      background: transparent;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+    }
+    body.is-collapsed .nav-tab-btn { justify-content: center; padding: 10px 0; }
+    .nav-tab-btn:hover {
+      background: var(--azure-soft);
+      color: var(--azure-blue-dark);
+    }
+    .nav-tab-btn.is-active {
+      background: var(--azure-blue);
+      border-color: var(--azure-blue-dark);
+      color: #ffffff;
+      box-shadow: 0 4px 10px -2px rgba(2, 132, 199, 0.28), 0 1px 3px rgba(2, 132, 199, 0.18);
+    }
+    .nav-left { display: inline-flex; align-items: center; gap: 9px; }
+    .nav-ico { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-count {
+      font-size: 9.5px;
+      padding: 1.5px 6px;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      color: #475569;
+      font-weight: 700;
+    }
+    .nav-tab-btn.is-active .nav-count {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .sidebar-bottom {
+      border-top: 1px solid #f1f5f9;
+      padding-top: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .btn-ui {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7.5px 12px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border-light);
+      background: #ffffff;
+      color: var(--text-main);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn-ui:hover { background: #f1f5f9; border-color: var(--border-med); }
+    .btn-azure {
+      background: var(--azure-blue);
+      border-color: var(--azure-blue-dark);
+      color: #ffffff;
+    }
+    .btn-azure:hover { background: var(--azure-blue-dark); color: #ffffff; }
+    .btn-emerald {
+      background: #059669;
+      border-color: #047857;
+      color: #ffffff;
+    }
+    .btn-emerald:hover { background: #047857; color: #ffffff; }
+
+    /* --- BANDEAU SUPÉRIEUR TÉLÉMÉTRIQUE --- */
+    .viewport { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    header.tc-topbar {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-light);
+      padding: 9px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .telemetry-items {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+    }
+    .t-item { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 9999px; display: inline-block; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .toggle-443 {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border-med);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-main);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-443.is-on {
+      background: #ecfdf5;
+      border-color: #34d399;
+      color: #065f46;
+    }
+    . toggle-443 input { accent-color: #059669; cursor: pointer; }
+
+    select.tc-select, input.tc-input {
+      background: #ffffff;
+      border: 1px solid var(--border-med);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      outline: none;
+    }
+    select.tc-select:focus, input.tc-input:focus {
+      border-color: var(--azure-blue);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+    }
+
+    main.workspace {
+      padding: 18px 22px 34px;
+      max-width: 1580px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .tab-pane { display: none; flex-direction: column; gap: 16px; }
+    .tab-pane.is-visible { display: flex; }
+
+    .tc-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 14px; font-weight: 800; color: var(--text-main); }
+    .card-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .kpi-box {
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: 14px;
+      padding: 13px 15px;
+    }
+    .kpi-lbl { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .kpi-num { font-size: 20px; font-weight: 900; color: var(--text-main); margin: 3px 0; }
+    .kpi-note { font-size: 11px; color: var(--text-muted); }
+
+    /* --- SCÈNE SOMBRE HUD CARTOGRAPHIQUE DES 4 ZONES SSI --- */
+    .hud-stage {
+      background: var(--stage-dark);
+      border-radius: 14px;
+      padding: 18px;
+      color: #f8fafc;
+      border: 1px solid #0f172a;
+      position: relative;
+      overflow: hidden;
+    }
+    .hud-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .hud-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 11px; color: #cbd5e1; }
+    .hud-zones-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+      gap: 14px;
+    }
+    .hud-zone-card {
+      background: rgba(15, 23, 42, 0.66);
+      border: 1.5px solid rgba(56, 189, 248, 0.28);
+      border-radius: 13px;
+      padding: 14px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      position: relative;
+    }
+    .hud-zone-card:hover {
+      border-color: #38bdf8;
+      background: rgba(15, 23, 42, 0.92);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+      transform: translateY(-2px);
+    }
+    .hud-zone-card.zone-workers { border-color: rgba(52, 211, 153, 0.35); }
+    .hud-zone-card.zone-workers:hover { border-color: #34d399; box-shadow: 0 0 18px rgba(16, 185, 129, 0.28); }
+    .hud-zone-card.zone-paas { border-color: rgba(251, 191, 36, 0.35); }
+    .hud-zone-card.zone-paas:hover { border-color: #fbbf24; box-shadow: 0 0 18px rgba(245, 158, 11, 0.26); }
+    .hud-zone-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .hud-zone-title { font-size: 13px; font-weight: 800; color: #ffffff; margin-bottom: 5px; }
+    .hud-zone-desc { font-size: 11.2px; color: #cbd5e1; line-height: 1.42; }
+    .hud-zone-ports {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+    .radar-ring {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: #10b981;
+      position: relative;
+      display: inline-block;
+    }
+    .radar-ring::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2px solid #34d399;
+      animation: radarPulse 2.2s infinite;
+    }
+
+    /* --- MATRICE INTERACTIVE & PANNEAU D'INSPECTION PARE-FEU --- */
+    .filter-strip {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+      background: #f8fafc;
+      border: 1px solid var(--border-light);
+      padding: 10px 12px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .filter-strip input.tc-input { flex: 1; min-width: 220px; }
+    .inspector-banner {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 12px;
+      padding: 12px 15px;
+      margin-bottom: 12px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-left: 4px solid #38bdf8;
+    }
+    .inspector-banner.is-open { display: flex; }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-light);
+      border-radius: 12px;
+    }
+    table.tc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      background: #ffffff;
+    }
+    table.tc-table th {
+      background: #f8fafc;
+      color: #475569;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      text-align: left;
+      padding: 10px 11px;
+      border-bottom: 1px solid var(--border-light);
+      white-space: nowrap;
+    }
+    table.tc-table td {
+      padding: 10px 11px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: top;
+    }
+    table.tc-table tr:last-child td { border-bottom: none; }
+    table.tc-table tbody tr { cursor: pointer; transition: background 0.12s ease; }
+    table.tc-table tbody tr:hover td { background: #f0f9ff; }
+    table.tc-table tbody tr.is-selected td {
+      background: #e0f2fe !important;
+      box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.25);
+    }
+    table.tc-table tbody tr.is-closed-profile td {
+      opacity: 0.48;
+      background: #fafafa;
+    }
+    .code-chip {
+      display: inline-block;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 10.5px;
+      color: #0f172a;
+      word-break: break-word;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(390px, 1fr));
+      gap: 16px;
+    }
+    pre.dark-code {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 15px 17px;
+      border-radius: 12px;
+      font-size: 11.3px;
+      overflow-x: auto;
+      line-height: 1.55;
+      border: 1px solid #1e293b;
+    }
+    .chk-stack { display: flex; flex-direction: column; gap: 7px; }
+    .chk-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9.5px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border-light);
+      background: #ffffff;
+      cursor: pointer;
+    }
+    .chk-item.is-done { background: #ecfdf5; border-color: #6ee7b7; }
+    .chk-item input { width: 16px; height: 16px; margin-top: 2px; accent-color: #059669; cursor: pointer; flex-shrink: 0; }
+    .prog-bar { width: 140px; height: 8px; background: #e2e8f0; border-radius: 9999px; overflow: hidden; }
+    .prog-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #10b981); width: 100%; transition: width 0.2s ease; }
+    .note-box {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-left: 4px solid var(--azure-blue);
+      border-radius: 11px;
+      padding: 10px 14px;
+      font-size: 11.5px;
+      color: #0c4a6e;
+    }
+
+    @media print {
+      aside.tc-sidebar, .topbar-right, .filter-strip, .no-print { display: none !important; }
+      body { background: #ffffff; display: block; }
+      .tab-pane { display: flex !important; margin-bottom: 20px; }
+    }
+    @media (max-width: 960px) {
+      body { flex-direction: column; }
+      aside.tc-sidebar { width: 100% !important; height: auto; position: static; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BARRE LATÉRALE GAUCHE (STYLE EXACT TOUR DE CONTRÔLE IA v30) -->
+  <aside class="tc-sidebar">
+    <div>
+      <button type="button" class="collapse-btn no-print" id="btn-toggle-sidebar" title="Basculer en mode icônes seules">
+        <span class="hide-when-collapsed">&laquo; Mode icônes seules</span>
+        <span class="mono" id="collapse-lbl">Réduire</span>
+      </button>
+
+      <div class="brand-header">
+        <div class="logo-box" title="Tour de Contrôle IA — Console Interactive d'Homologation RSSI">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 30" width="27" height="17">
+            <path fill="#0891B2" fill-rule="evenodd" d="M 3,8 H 28.5 V 22 H 20.8 A 4.4,4.4 0 0,0 12,22 H 8.2 Q 6.2,22 6.2,20 V 18.6 H 11.5 V 16.9 H 2.2 V 15.1 H 13.5 V 13.4 H 1.2 V 11.6 H 15.2 V 9.8 H 3 Z M 13.2,22.8 a 3.2,3.2 0 1,0 6.4,0 a 3.2,3.2 0 1,0 -6.4,0 Z M 15.05,22.8 a 1.35,1.35 0 1,1 2.7,0 a 1.35,1.35 0 1,1 -2.7,0 Z"/>
+            <path fill="#0891B2" fill-rule="evenodd" d="M 30,10.5 H 36.8 Q 39.2,10.5 40.6,12.4 L 44.8,17.4 Q 45.8,18.6 45.8,20.2 V 22 H 41.9 A 4.4,4.4 0 0,0 33.1,22 H 30 Z M 32.4,12.6 V 16.8 H 40.6 L 37.2,12.6 Z M 34.3,22.8 a 3.2,3.2 0 1,0 6.4,0 a 3.2,3.2 0 1,0 -6.4,0 Z M 36.15,22.8 a 1.35,1.35 0 1,1 2.7,0 a 1.35,1.35 0 1,1 -2.7,0 Z"/>
+          </svg>
+        </div>
+        <div class="hide-when-collapsed" style="min-width:0;flex:1;">
+          <div class="brand-name">Tour de Contrôle IA</div>
+          <div class="brand-badges">
+            <span class="pill pill-emerald"><span class="dot" style="background:#10b981;width:6px;height:6px;"></span>Zéro-CDN</span>
+            <span class="pill pill-cyan mono">RSSI</span>
+            <span class="pill pill-indigo mono">v30</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-kicker hide-when-collapsed">Navigation Homologation</div>
+      <nav class="nav-stack" id="main-nav">
+        <button type="button" class="nav-tab-btn is-active" data-tab="topology" title="1. Topologie & Zones de Sécurité">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span class="hide-when-collapsed">Topologie &amp; 4 Zones</span>
+          </span>
+          <span class="nav-count mono hide-when-collapsed">HUD</span>
+        </button>
+
+        <button type="button" class="nav-tab-btn" data-tab="flows" title="2. Matrice des Flux & Ports Pare-feu">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3"/></svg>
+            <span class="hide-when-collapsed">Matrice Flux &amp; Ports</span>
+          </span>
+          <span class="nav-count mono hide-when-collapsed" id="nav-flows-badge">18</span>
+        </button>
+
+        <button type="button" class="nav-tab-btn" data-tab="owasp" title="3. Durcissement OWASP & Socle Zéro-CDN">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"/></svg>
+            <span class="hide-when-collapsed">OWASP &amp; Zéro-CDN</span>
+          </span>
+          <span class="nav-count mono hide-when-collapsed">'self'</span>
+        </button>
+
+        <button type="button" class="nav-tab-btn" data-tab="governance" title="4. Zero-Trust Entra ID, RGPD & EU AI Act">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5"/></svg>
+            <span class="hide-when-collapsed">Zero-Trust, RGPD &amp; IA</span>
+          </span>
+          <span class="nav-count mono hide-when-collapsed">HITL</span>
+        </button>
+
+        <button type="button" class="nav-tab-btn" data-tab="checklist" title="5. Profil .env Prod & Checklist RSSI">
+          <span class="nav-left">
+            <svg class="nav-ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span class="hide-when-collapsed">Config .env &amp; Checklist</span>
+          </span>
+          <span class="nav-count mono hide-when-collapsed" id="nav-chk-count">12/12</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="sidebar-bottom no-print">
+      <button type="button" class="btn-ui btn-azure" id="btn-dl-word" title="Générer et télécharger le dossier complet au format Microsoft Word (.doc)">
+        <span>&darr;</span><span class="hide-when-collapsed">Télécharger Word (.DOC)</span>
+      </button>
+      <button type="button" class="btn-ui btn-emerald" id="btn-dl-csv-side" title="Exporter la matrice pare-feu au format CSV Excel">
+        <span>&darr;</span><span class="hide-when-collapsed">Matrice Pare-feu (.CSV)</span>
+      </button>
+      <button type="button" class="btn-ui" id="btn-print-view" title="Imprimer le dossier complet">
+        <span>&#128424;</span><span class="hide-when-collapsed">Imprimer / Vue PDF</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ZONE PRINCIPALE -->
+  <div class="viewport">
+    <header class="tc-topbar">
+      <div class="telemetry-items">
+        <span class="t-item"><span class="dot" style="background:#06b6d4;"></span><span style="color:var(--text-muted);">Flux actifs :</span><strong class="mono" id="top-active-flows">14 / 18</strong></span>
+        <span class="t-item"><span class="dot" style="background:#10b981;"></span><span style="color:var(--text-muted);">Ports entrants Workers :</span><strong class="mono" style="color:var(--emerald-txt);">0</strong></span>
+        <span class="t-item"><span class="dot" style="background:#6366f1;"></span><span style="color:var(--text-muted);">Ports externes ouverts :</span><strong class="mono" id="top-ports-summary" style="color:var(--indigo-txt);">TCP 443 + 5671</strong></span>
+        <span class="t-item"><span class="pill pill-emerald mono">CSP: script-src 'self'</span></span>
+      </div>
+
+      <div class="topbar-right">
+        <label class="toggle-443" id="lbl-toggle-443" title="Simuler le basculement d'Azure Event Hubs en AMQP over WebSockets (100 % des flux externes sur TCP 443)">
+          <input type="checkbox" id="cb-force-443" />
+          <span>Mode 100 % TCP 443 (AMQP-WS)</span>
+        </label>
+
+        <select id="profile-select" class="tc-select" title="Filtrer les flux ouverts selon l'architecture cible">
+          <option value="airgap" selected>Profil : Prod Durcie (Azure Maps + Private Link)</option>
+          <option value="standard">Profil : Standard Entreprise (Sans Fabric)</option>
+          <option value="fabric">Profil : Complet avec Extension Fabric</option>
+          <option value="all">Profil : Tous les flux (Incluant CI/CD)</option>
+        </select>
+      </div>
+    </header>
+
+    <main class="workspace">
+
+      <!-- ONGLET 1 : TOPOLOGIE & SCÈNE SOMBRE HUD DES 4 ZONES -->
+      <section class="tab-pane is-visible" id="pane-topology">
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-lbl">Exposition Poste Client</div>
+            <div class="kpi-num mono" style="color:var(--azure-blue);">TCP 443 seul</div>
+            <div class="kpi-note">HTTPS + WSS vers le frontal interne ('self') et SSO Microsoft Entra ID.</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">Dépendances CDN Publics</div>
+            <div class="kpi-num mono" style="color:var(--emerald-txt);">0 au Runtime</div>
+            <div class="kpi-note">Tailwind compilé et 5 librairies embarquées localement dans <code>/vendor</code>.</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">Secrets Statiques Cloud</div>
+            <div class="kpi-num mono" style="color:var(--indigo-txt);">0 Clé en dur</div>
+            <div class="kpi-note">Authentification inter-services Azure par <code>DefaultAzureCredential</code> (MSI).</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">Résilience &amp; Conformité IA</div>
+            <div class="kpi-num mono" style="color:var(--amber-txt);">HITL + 0-Token</div>
+            <div class="kpi-note">Anonymisation PII, arbitrage humain obligatoire sur P3 et repli déterministe local.</div>
+          </div>
+        </div>
+
+        <div class="hud-stage">
+          <div class="hud-topbar">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="radar-ring"></span>
+              <strong style="font-size:13px;letter-spacing:0.02em;">CARTOGRAPHIE DE CLOISONNEMENT RÉSEAU — 4 ZONES SSI (CLIQUEZ SUR UNE ZONE POUR FILTRER SES PORTS)</strong>
+            </div>
+            <div class="hud-legend mono">
+              <span><span style="color:#38bdf8;">&#9632;</span> HTTPS / WSS 443</span>
+              <span><span style="color:#34d399;">&#9632;</span> Private Link PaaS</span>
+              <span><span style="color:#fbbf24;">&#9632;</span> Interne 8000</span>
+            </div>
+          </div>
+
+          <div class="hud-zones-grid">
+            <div class="hud-zone-card" data-zone-jump="USER">
+              <div class="hud-zone-hdr">
+                <span class="pill pill-cyan mono">ZONE A • UTILISATEUR</span>
+                <span class="mono" style="font-size:10.5px;color:#7dd3fc;">FLX-01..06</span>
+              </div>
+              <div class="hud-zone-title">Poste Superviseur / VDI</div>
+              <div class="hud-zone-desc">Navigateur derrière proxy Zscaler / Netskope. Aucun script externe chargé sur Internet ; tuiles GPS servies en <em>same-origin</em> par le frontal interne.</div>
+              <div class="hud-zone-ports mono">
+                <span>Sortant : TCP 443</span>
+                <span>Filtrer &rarr;</span>
+              </div>
+            </div>
+
+            <div class="hud-zone-card" data-zone-jump="INTERNAL">
+              <div class="hud-zone-hdr">
+                <span class="pill pill-indigo mono">ZONE B • DMZ / INGRESS</span>
+                <span class="mono" style="font-size:10.5px;color:#a5b4fc;">FLX-01..03, 17</span>
+              </div>
+              <div class="hud-zone-title">Ingress TLS &amp; FastAPI (main.py)</div>
+              <div class="hud-zone-desc">Terminaison HTTPS/WSS 443 vers Uvicorn interne (TCP 8000). Vérification JWT Entra ID, en-têtes OWASP/CSP stricts, service <code>/vendor</code> et proxy tuiles LRU.</div>
+              <div class="hud-zone-ports mono">
+                <span>Entrant : 443 &rarr; 8000</span>
+                <span>Filtrer &rarr;</span>
+              </div>
+            </div>
+
+            <div class="hud-zone-card zone-workers" data-zone-jump="SERVER">
+              <div class="hud-zone-hdr">
+                <span class="pill pill-emerald mono">ZONE C • WORKERS IA</span>
+                <span class="mono" style="font-size:10.5px;color:#6ee7b7;">0 PORT ENTRANT</span>
+              </div>
+              <div class="hud-zone-title">Worker Event Hubs &amp; LangGraph</div>
+              <div class="hud-zone-desc">Consommation asynchrone Event Hubs, anonymisation PII, RAG SLA et multi-agents IA. Aucune écoute réseau entrante ; flux sortants purs vers Zone D.</div>
+              <div class="hud-zone-ports mono" style="color:#6ee7b7;">
+                <span id="hud-worker-port">Sortant : 443 &amp; 5671</span>
+                <span>Filtrer &rarr;</span>
+              </div>
+            </div>
+
+            <div class="hud-zone-card zone-paas" data-zone-jump="SERVER">
+              <div class="hud-zone-hdr">
+                <span class="pill pill-amber mono">ZONE D • SOCLE CLOUD</span>
+                <span class="mono" style="font-size:10.5px;color:#fcd34d;">FLX-07..16</span>
+              </div>
+              <div class="hud-zone-title">PaaS Azure &amp; Private Endpoints</div>
+              <div class="hud-zone-desc">Entra ID, Cosmos DB, Event Hubs, Blob Storage, APIM / AI Foundry, AI Language, AI Search, Azure Maps, Key Vault &amp; App Insights isolés par VNet.</div>
+              <div class="hud-zone-ports mono" style="color:#fcd34d;">
+                <span>Private Link : TCP 443</span>
+                <span>Filtrer &rarr;</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note-box">
+          <strong>Périmètre d'homologation :</strong> cliquez sur n'importe quelle ligne de l'onglet <strong>Matrice Flux &amp; Ports</strong> pour afficher sa règle de filtrage pare-feu prête à copier. Activez l'interrupteur <strong>Mode 100 % TCP 443 (AMQP-WS)</strong> en haut à droite si le RSSI souhaite interdire le port <code>TCP 5671</code> en sortie.
+        </div>
+      </section>
+
+      <!-- ONGLET 2 : MATRICE INTERACTIVE DES FLUX & PORTS -->
+      <section class="tab-pane" id="pane-flows">
+        <div class="tc-card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Matrice Complète des Flux Réseau &amp; Sens d'Ouverture (`FLX-01` à `FLX-18`)</div>
+              <div class="card-sub">Sens d'ouverture pare-feu : <strong>Source (initiateur TCP) &rarr; Destination (port en écoute)</strong>. Cliquez sur une ligne pour inspecter sa règle firewall.</div>
+            </div>
+            <div style="display:flex;gap:8px;" class="no-print">
+              <button type="button" class="btn-ui btn-emerald" id="btn-dl-csv-top">Exporter CSV Pare-feu</button>
+            </div>
+          </div>
+
+          <div class="inspector-banner" id="flow-inspector">
+            <div>
+              <div style="font-size:11px;color:#38bdf8;font-weight:800;" class="mono" id="insp-title">RÈGLE PARE-FEU SÉLECTIONNÉE</div>
+              <div style="font-size:12.5px;font-weight:700;margin-top:2px;" class="mono" id="insp-rule"></div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn-ui btn-azure" id="btn-copy-rule">Copier la règle</button>
+              <button type="button" class="btn-ui" id="btn-close-insp">Fermer</button>
+            </div>
+          </div>
+
+          <div class="filter-strip">
+            <input type="text" id="search-input" class="tc-input" placeholder="Filtrer par mot-clé (ex: 443, 5671, Cosmos, Entra, WebSocket, APIM, PII, Tuiles)..." />
+            <select id="scope-filter" class="tc-select">
+              <option value="ALL">Zone : Tous les périmètres (18)</option>
+              <option value="USER">Zone A — Poste Superviseur</option>
+              <option value="INTERNAL">Zone B — Frontal Interne &amp; Ingestion PRO</option>
+              <option value="SERVER">Zones B/C &rarr; Zone D (Serveur &amp; PaaS Azure)</option>
+              <option value="CICD">Usine Logicielle (Build CI/CD hors prod)</option>
+            </select>
+            <select id="port-filter" class="tc-select">
+              <option value="ALL">Port : Tous</option>
+              <option value="443">TCP 443 uniquement</option>
+              <option value="5671">TCP 5671 (AMQPS)</option>
+              <option value="8000">TCP 8000 (Interne)</option>
+            </select>
+            <select id="req-filter" class="tc-select">
+              <option value="ALL">Statut : Tous</option>
+              <option value="REQ">Requis uniquement</option>
+              <option value="OPT">Optionnels / Fermables</option>
+            </select>
+            <button type="button" class="btn-ui" id="btn-reset">Réinitialiser</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="tc-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Source &rarr; Destination (Sens d'ouverture)</th>
+                  <th>Port / Protocole</th>
+                  <th>FQDN / Cible Réseau</th>
+                  <th>Usage Métier &amp; Authentification</th>
+                  <th>Statut &amp; Profil</th>
+                </tr>
+              </thead>
+              <tbody id="flows-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 3 : OWASP & ZÉRO-CDN -->
+      <section class="tab-pane" id="pane-owasp">
+        <div class="grid-2">
+          <div class="tc-card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">En-têtes HTTP de Durcissement (OWASP)</div>
+                <div class="card-sub">Injectés sur toutes les réponses par <code>enterprise_security_headers_middleware</code> (<code>main.py</code>).</div>
+              </div>
+              <span class="pill pill-emerald mono">OWASP Hardened</span>
+            </div>
+            <div class="table-wrap">
+              <table class="tc-table">
+                <thead>
+                  <tr>
+                    <th>En-tête HTTP</th>
+                    <th>Valeur Production</th>
+                    <th>Garantie Sécurité</th>
+                  </tr>
+                </thead>
+                <tbody id="headers-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="tc-card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Inventaire Local Auto-Hébergé Zéro-CDN (<code>/vendor</code>)</div>
+                <div class="card-sub">Servies en <em>same-origin</em> (<code>'self'</code>) sans dépendance Internet côté navigateur.</div>
+              </div>
+              <span class="pill pill-indigo mono">6 / 6 locales</span>
+            </div>
+            <div class="table-wrap">
+              <table class="tc-table">
+                <thead>
+                  <tr>
+                    <th>Librairie</th>
+                    <th>Version</th>
+                    <th>Chemin Local</th>
+                    <th>Rôle</th>
+                  </tr>
+                </thead>
+                <tbody id="vendor-body"></tbody>
+              </table>
+            </div>
+
+            <div style="margin-top:14px;">
+              <div style="font-size:11.5px;font-weight:800;color:var(--text-main);margin-bottom:6px;">Réponse d'audit SecOps : <code class="mono" style="color:var(--azure-blue);">GET /api/security/zero-cdn-status</code></div>
+              <pre class="dark-code mono">{
+  "zero_cdn_bundle_ready": true,
+  "csp_strict_self_hosted_active": true,
+  "csp_env_setting": "true",
+  "map_tiles_delivery": "same-origin (/api/maps/tiles/...)",
+  "map_tiles_upstream_provider": "azure_maps",
+  "missing_local_files": []
+}</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 4 : ZERO-TRUST, RGPD & EU AI ACT -->
+      <section class="tab-pane" id="pane-governance">
+        <div class="grid-2">
+          <div class="tc-card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Contrôle d'Accès Zero-Trust &amp; Moindre Privilège (RBAC)</div>
+                <div class="card-sub">Authentification Microsoft Entra ID (utilisateurs) et Managed Identity (services Cloud).</div>
+              </div>
+              <span class="pill pill-cyan mono">Entra ID + MSI</span>
+            </div>
+            <div class="table-wrap">
+              <table class="tc-table">
+                <thead>
+                  <tr>
+                    <th>Rôle / Identité</th>
+                    <th>Portée</th>
+                    <th>Habilitations &amp; Cloisonnement</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong class="mono">Operator</strong></td>
+                    <td><span class="pill pill-slate">Lecture</span></td>
+                    <td>Supervision cartographique temps réel et consultation du journal. Aucun droit d'arbitrage financier ni de configuration.</td>
+                  </tr>
+                  <tr>
+                    <td><strong class="mono">Approver</strong></td>
+                    <td><span class="pill pill-amber">Arbitrage HITL</span></td>
+                    <td>Validation, rejet ou report des dossiers critiques <code>P3</code> / hors seuil financier avec journalisation nominative horodatée.</td>
+                  </tr>
+                  <tr>
+                    <td><strong class="mono">Admin.All</strong></td>
+                    <td><span class="pill pill-indigo">Administration</span></td>
+                    <td>Configuration des matrices SLA, seuils FinOps, attribution des rôles RBAC, Studio métier et Connecteur PRO.</td>
+                  </tr>
+                  <tr>
+                    <td><strong class="mono">Managed Identity</strong></td>
+                    <td><span class="pill pill-emerald">PaaS Azure</span></td>
+                    <td>Accès RBAC sans mot de passe ni clé statique sur Cosmos DB, Event Hubs, Blob Storage, Key Vault et Azure AI Foundry.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="tc-card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Conformité RGPD (Privacy-by-Design) &amp; EU AI Act</div>
+                <div class="card-sub">Garanties techniques d'anonymisation, de traçabilité et de continuité hors LLM.</div>
+              </div>
+              <span class="pill pill-emerald mono">RGPD &amp; AI Act</span>
+            </div>
+            <div class="table-wrap">
+              <table class="tc-table">
+                <thead>
+                  <tr>
+                    <th>Domaine</th>
+                    <th>Mécanisme Vérifiable</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Anonymisation PII</strong></td>
+                    <td>Jetons chauffeurs pseudonymisés (<code>DRV-xxx</code>) et filtrage PII via <strong>Azure AI Language</strong> avant appel LLM.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Logs Sans Contenu</strong></td>
+                    <td><code>OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false</code> par défaut dans OpenTelemetry / Application Insights.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Protection IP Poste</strong></td>
+                    <td>Proxy serveur <code>/api/maps/tiles/*</code> masquant l'IP et le navigateur des opérateurs vis-à-vis des serveurs cartographiques externes.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Arbitrage Humain HITL</strong></td>
+                    <td>Escalade obligatoire vers un superviseur humain dès dépassement de <code>HITL_THRESHOLD_EUR</code> ou sur priorité critique <code>P3</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Continuité 0-Token</strong></td>
+                    <td>Coupe-circuit Azure APIM multi-LLM et bascule transparente sur le moteur déterministe local (<em>Rules Engine 0-Token</em>).</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 5 : CONFIGURATION .ENV & CHECKLIST RSSI -->
+      <section class="tab-pane" id="pane-checklist">
+        <div class="grid-2">
+          <div class="tc-card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Profil de Durcissement Production (<code>.env</code>)</div>
+                <div class="card-sub">Variables prêtes à déployer sur Azure Container Apps / AKS.</div>
+              </div>
+              <button type="button" class="btn-ui btn-azure no-print" id="btn-copy-env">Copier le .env</button>
+            </div>
+            <pre class="dark-code mono" id="env-block"></pre>
+          </div>
+
+          <div class="tc-card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Checklist Interactive de Recette RSSI (12 Points)</div>
+                <div class="card-sub">État sauvegardé localement dans votre navigateur pendant l'audit.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:9px;">
+                <div class="prog-bar"><div class="prog-fill" id="prog-fill"></div></div>
+                <span class="pill pill-emerald mono" id="prog-label">12 / 12</span>
+              </div>
+            </div>
+            <div class="chk-stack" id="chk-body"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const FLOWS = [{"id": "FLX-01", "scope": "USER", "zone_src": "Zone A — Poste Superviseur (Navigateur)", "zone_dst": "Zone B — Ingress TLS / Frontal FastAPI", "direction": "Entrant sur Frontal (Initié par le poste interne)", "proto_port": "TCP 443 (HTTPS TLS 1.2+)", "proto_port_443": "TCP 443 (HTTPS TLS 1.2+)", "port_tag": "443", "target": "https://<fqdn-app-interne> ('self')", "auth": "TLS 1.2/1.3 + Bearer JWT Entra ID sur /api/*", "usage": "Chargement de l'IHM, appels API REST (/api/*), ressources locales Zéro-CDN (/vendor/*, /css/tailwind.min.css) et tuiles cartographiques via le proxy local (/api/maps/tiles/*).", "fw_rule": "ALLOW TCP 443 | SRC: VLAN_SUPERVISION -> DST: VIP_INGRESS_TOURCONTROLE", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-02", "scope": "USER", "zone_src": "Zone A — Poste Superviseur (Navigateur)", "zone_dst": "Zone B — Ingress TLS / Frontal FastAPI", "direction": "Entrant initié client (Canal bidirectionnel WSS)", "proto_port": "TCP 443 (WSS WebSocket TLS)", "proto_port_443": "TCP 443 (WSS WebSocket TLS)", "port_tag": "443", "target": "wss://<fqdn-app-interne>/ws et /api/ws", "auth": "Validation JWT Entra ID à l'ouverture (fermeture code 1008 sinon)", "usage": "Diffusion temps réel des positions GPS, alertes P2/P3 et arbitrages HITL. Bascule automatique en polling HTTPS 443 si un proxy coupe l'upgrade WebSocket.", "fw_rule": "ALLOW TCP 443 (Upgrade: websocket) | SRC: VLAN_SUPERVISION -> DST: VIP_INGRESS_TOURCONTROLE", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-03", "scope": "INTERNAL", "zone_src": "Zone B — Reverse Proxy / Ingress TLS", "zone_dst": "Zone B — Conteneur FastAPI (Uvicorn)", "direction": "Interne Cluster / Hôte applicatif uniquement", "proto_port": "TCP 8000 (HTTP / WS interne)", "proto_port_443": "TCP 8000 (HTTP / WS interne)", "port_tag": "8000", "target": "127.0.0.1:8000 ou IP privée Pod Container Apps / AKS", "auth": "Réseau privé d'infrastructure + en-têtes X-Forwarded-*", "usage": "Terminaison applicative interne derrière l'Ingress TLS ou le WAF. Ce port n'est pas exposé directement aux postes utilisateurs en production.", "fw_rule": "INTERNAL ONLY TCP 8000 | SRC: INGRESS_CONTROLLER -> DST: POD_FASTAPI", "status": "Requis (Interne)", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-04", "scope": "USER", "zone_src": "Zone A — Poste Superviseur (Navigateur)", "zone_dst": "Zone D — Microsoft Entra ID", "direction": "Sortant du poste utilisateur (via Proxy Web)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "login.microsoftonline.com (*.microsoftonline.com)", "auth": "OAuth 2.0 / OIDC Authorization Code + PKCE (MSAL local)", "usage": "Authentification SSO d'entreprise et renouvellement des jetons d'accès sans stockage de secret côté client.", "fw_rule": "ALLOW TCP 443 | SRC: VLAN_SUPERVISION -> DST: login.microsoftonline.com", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-05", "scope": "USER", "zone_src": "Zone A — Poste Administrateur (Navigateur)", "zone_dst": "Zone D — API Microsoft Fabric / Power BI", "direction": "Sortant du poste administrateur uniquement", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "api.fabric.microsoft.com, *.fabric.microsoft.com, analysis.windows.net", "auth": "Jeton délégué Entra ID (rôle Admin.All uniquement)", "usage": "Pilotage interactif optionnel de l'espace Microsoft Fabric depuis l'onglet d'administration. Non requis si FABRIC_ENABLED=false.", "fw_rule": "OPTIONAL TCP 443 | SRC: POSTES_ADMIN -> DST: api.fabric.microsoft.com", "status": "Optionnel", "profiles": ["fabric"]}, {"id": "FLX-06", "scope": "USER", "zone_src": "Zone A — Poste Superviseur (Navigateur)", "zone_dst": "Zone D — Serveurs d'images de tuiles", "direction": "Sortant poste utilisateur (Secours image passif)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "server.arcgisonline.com, data.geopf.fr, atlas.microsoft.com", "auth": "Flux image passif en lecture seule (directive CSP img-src)", "usage": "Repli cartographique côté navigateur si le proxy backend répond 502. Fermé intégralement en production durcie via CSP_STRICT_AIRGAPPED_IMAGES=true.", "fw_rule": "DENY IN AIRGAP (CSP_STRICT_AIRGAPPED_IMAGES=true) | OPTIONAL FALLBACK TCP 443", "status": "Optionnel (Fermable)", "profiles": ["standard", "fabric"]}, {"id": "FLX-07", "scope": "SERVER", "zone_src": "Zones B & C — FastAPI & Workers IA", "zone_dst": "Zone D — Microsoft Entra ID", "direction": "Sortant serveur", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "login.microsoftonline.com", "auth": "OIDC JWKS public + Azure Managed Identity (MSI)", "usage": "Récupération des clés publiques JWKS de validation des JWT opérateurs et acquisition des jetons Managed Identity pour les ressources Azure.", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: login.microsoftonline.com", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-08", "scope": "SERVER", "zone_src": "Zones B & C — FastAPI & Workers IA", "zone_dst": "Zone D — Azure Cosmos DB (NoSQL)", "direction": "Sortant serveur (Private Endpoint recommandé)", "proto_port": "TCP 443 (HTTPS mode Gateway)", "proto_port_443": "TCP 443 (HTTPS mode Gateway)", "port_tag": "443", "target": "<compte-cosmos>.documents.azure.com", "auth": "Managed Identity RBAC (DefaultAzureCredential)", "usage": "État temps réel de la flotte, persistance d'état LangGraph, file d'arbitrage HITL, annuaire RBAC et cache d'itinéraires Éco-GPS.", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: PE_COSMOS_DB", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-09", "scope": "SERVER", "zone_src": "Zones B & C — FastAPI, Simulateur & Worker IA", "zone_dst": "Zone D — Azure Event Hubs", "direction": "Sortant serveur (Private Endpoint recommandé)", "proto_port": "TCP 5671 (AMQPS TLS)", "proto_port_443": "TCP 443 (AMQP over WebSockets)", "port_tag": "5671", "target": "<namespace-eh>.servicebus.windows.net", "auth": "Managed Identity RBAC (Data Sender / Data Receiver)", "usage": "Ingestion et consommation asynchrone des flux télémétriques. Basculable nativement sur TCP 443 (TransportType.AmqpOverWebsocket) si le port 5671 est interdit.", "fw_rule": "ALLOW TCP 5671 (ou TCP 443 en mode AmqpOverWebsocket) | SRC: SUBNET_BACKEND_WORKERS -> DST: PE_EVENTHUBS", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-10", "scope": "SERVER", "zone_src": "Zone C — Worker IA (fabric_agent_consumer)", "zone_dst": "Zone D — Azure Blob Storage", "direction": "Sortant serveur (Private Endpoint recommandé)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "<storage-acct>.blob.core.windows.net", "auth": "Managed Identity RBAC (Storage Blob Data Contributor)", "usage": "Persistance des offsets de lecture Event Hubs (BlobCheckpointStore) assurant la reprise sans perte ni rejeu d'événements.", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_WORKERS -> DST: PE_BLOB_STORAGE", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-11", "scope": "SERVER", "zone_src": "Zones B & C — FastAPI & Worker LangGraph", "zone_dst": "Zone D — Azure APIM / Azure AI Foundry", "direction": "Sortant serveur (Private Endpoint recommandé)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "<apim>.azure-api.net, <foundry>.openai.azure.com, *.cognitiveservices.azure.com", "auth": "Managed Identity / Jeton APIM avec Circuit Breaker TPM", "usage": "Passerelle multi-LLM, régulation de quotas, bascule régionale et génération des synthèses d'arbitrage (suspendu en mode Pause FinOps 0-Token).", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: PE_APIM_FOUNDRY", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-12", "scope": "SERVER", "zone_src": "Zones B & C — Worker LangGraph & API", "zone_dst": "Zone D — Azure AI Language, AI Search & Speech", "direction": "Sortant serveur (Private Endpoint recommandé)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "<lang>.cognitiveservices.azure.com, <search>.search.windows.net, <region>.tts.speech.microsoft.com", "auth": "Managed Identity RBAC", "usage": "Anonymisation RGPD des identités chauffeurs (PII), recherche vectorielle RAG sur contrats SLA et synthèse vocale cloud optionnelle.", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: PE_AI_SERVICES_SEARCH", "status": "Requis (PII/RAG)", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-13", "scope": "SERVER", "zone_src": "Zones B & C — Proxy Tuiles & Worker LangGraph", "zone_dst": "Zone D — Azure Maps", "direction": "Sortant serveur", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "atlas.microsoft.com", "auth": "Managed Identity (x-ms-client-id) ou clé Key Vault", "usage": "Calcul d'itinéraires poids lourds, trafic temps réel et fourniture des tuiles cartographiques same-origin en mode MAP_TILES_PROVIDER=azure_maps.", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: atlas.microsoft.com", "status": "Requis", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-14", "scope": "SERVER", "zone_src": "Zone B — Proxy Tuiles FastAPI (main.py)", "zone_dst": "Zone D — IGN Géoplateforme & ArcGIS Online", "direction": "Sortant serveur uniquement", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "data.geopf.fr (orthophotos France 20 cm), server.arcgisonline.com", "auth": "Flux cartographique public mis en cache LRU (1 280 tuiles)", "usage": "Récupération serveur des fonds de carte et orthophotos satellites HD (fermable en réglant MAP_TILES_PROVIDER=azure_maps ou offline).", "fw_rule": "OPTIONAL TCP 443 | SRC: SUBNET_BACKEND -> DST: data.geopf.fr, server.arcgisonline.com", "status": "Optionnel", "profiles": ["standard", "fabric"]}, {"id": "FLX-15", "scope": "SERVER", "zone_src": "Zones B & C — FastAPI & Worker IA", "zone_dst": "Zone D — Microsoft Fabric / KQL / ARM", "direction": "Sortant serveur", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "*.kusto.fabric.microsoft.com, *.kusto.windows.net, api.fabric.microsoft.com, onelake.dfs.fabric.microsoft.com, management.azure.com", "auth": "Managed Identity / Service Principal RBAC", "usage": "Requêtage analytique KQL Eventhouse, miroir OneLake et auto-pause FinOps de la capacité Fabric F2-F64 (coupé si FABRIC_ENABLED=false).", "fw_rule": "OPTIONAL TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: *.fabric.microsoft.com", "status": "Optionnel", "profiles": ["fabric"]}, {"id": "FLX-16", "scope": "SERVER", "zone_src": "Zones B & C — FastAPI & Workers IA", "zone_dst": "Zone D — Azure Key Vault & App Insights", "direction": "Sortant serveur (Private Endpoint recommandé)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "<kv>.vault.azure.net, *.in.applicationinsights.azure.com", "auth": "Managed Identity + Connection String télémétrie", "usage": "Lecture des secrets applicatifs et export des traces OpenTelemetry / métriques de santé (sans capture du contenu des prompts).", "fw_rule": "ALLOW TCP 443 | SRC: SUBNET_BACKEND_WORKERS -> DST: PE_KEYVAULT, APP_INSIGHTS", "status": "Requis en prod", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-17", "scope": "INGEST", "zone_src": "SI Client — TMS / ERP / Passerelle IoT", "zone_dst": "Zone B — Ingress FastAPI (/api/telemetry/ingest)", "direction": "Entrant sur Frontal API", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "https://<fqdn-app-interne>/api/telemetry/ingest", "auth": "Bearer Token Entra ID + validation stricte Pydantic", "usage": "Alimentation temps réel par les systèmes de transport ou boîtiers GPS de l'entreprise (Connecteur Données PRO).", "fw_rule": "OPTIONAL TCP 443 | SRC: SERVEURS_TMS_IOT -> DST: VIP_INGRESS_TOURCONTROLE", "status": "Optionnel", "profiles": ["standard", "airgap", "fabric"]}, {"id": "FLX-18", "scope": "CICD", "zone_src": "Usine Logicielle CI/CD (Build Docker)", "zone_dst": "Dépôts officiels des librairies frontend", "direction": "Sortant runner CI/CD uniquement (Fermé en prod)", "proto_port": "TCP 443 (HTTPS)", "proto_port_443": "TCP 443 (HTTPS)", "port_tag": "443", "target": "unpkg.com, cdnjs.cloudflare.com, cdn.jsdelivr.net, github.com", "auth": "Versions figées lors de la construction de l'image", "usage": "Construction initiale du dossier /vendor et compilation de css/tailwind.min.css. Fermé au runtime via ZERO_CDN_AUTO_BOOTSTRAP=false.", "fw_rule": "CI/CD BUILD ONLY (DENY AT RUNTIME via ZERO_CDN_AUTO_BOOTSTRAP=false)", "status": "Build CI/CD seul", "profiles": []}];
+    const HEADERS = [["Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none';", "Bloque tout chargement de script tiers, l'injection XSS externe et l'encapsulation par clickjacking."], ["Strict-Transport-Security", "max-age=31536000; includeSubDomains", "Impose l'usage exclusif de HTTPS sur 12 mois glissants."], ["X-Content-Type-Options", "nosniff", "Interdit le détournement de type MIME sur les réponses API et les fichiers statiques."], ["X-Frame-Options", "DENY", "Empêche l'intégration de la console dans une iframe externe."], ["Referrer-Policy", "strict-origin-when-cross-origin", "Évite la fuite de paramètres d'URL internes dans l'en-tête Referer."], ["Permissions-Policy", "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)", "Désactive les API matérielles sensibles du navigateur."], ["Cache-Control (IHM & API)", "no-store, no-cache, must-revalidate, max-age=0", "Interdit le stockage persistant en cache disque local des vues opérationnelles."], ["CORS (CORSMiddleware)", "Origines explicites via ALLOWED_ORIGINS (refus du joker '*')", "Limite les requêtes cross-origin aux seuls domaines autorisés de l'entreprise."]];
+    const VENDOR = [["Tailwind CSS (Compilé)", "v3.4.17", "./css/tailwind.min.css", "Feuille CSS statique minifiée hors navigateur (aucun moteur JIT externe)."], ["Font Awesome Free", "v6.5.1", "./vendor/fontawesome/css/all.min.css + webfonts/", "Icônes d'interface et polices WOFF2/TTF locales (font-src 'self')."], ["Leaflet", "v1.9.4", "./vendor/leaflet/leaflet.js & leaflet.css", "Moteur cartographique 2D, Viewport Culling et anti-collision spatiale."], ["MSAL Browser (@azure)", "v2.38.3", "./vendor/msal/msal-browser.min.js", "Authentification SSO Microsoft Entra ID OAuth 2.0 / OIDC avec PKCE."], ["html2pdf.js", "v0.10.1", "./vendor/html2pdf/html2pdf.bundle.min.js", "Export PDF local côté navigateur sans service tiers."], ["Chart.js", "v4.4.4", "./vendor/chartjs/chart.umd.min.js", "Graphiques analytiques locaux du Dashboard Direction."]];
+    const CHECKLIST = [["CHK-01", "Zéro-CDN Runtime", "Vérifier que GET /api/security/zero-cdn-status retourne zero_cdn_bundle_ready=true et csp_strict_self_hosted_active=true."], ["CHK-02", "CSP Air-Gap Images", "Activer CSP_STRICT_AIRGAPPED_IMAGES=true pour que 100 % des tuiles cartographiques passent par /api/maps/tiles/*."], ["CHK-03", "Gel Bootstrap Prod", "Positionner ZERO_CDN_AUTO_BOOTSTRAP=false sur l'image Docker de production afin d'interdire tout téléchargement au démarrage."], ["CHK-04", "Authentification Entra ID", "Valider l'exigence de jeton JWT valide sur /api/* et sur /ws (code 1008 sans jeton) et désactiver ALLOW_INITIAL_ADMIN_BOOTSTRAP."], ["CHK-05", "Moindre Privilège RBAC", "Séparer les groupes Entra ID affectés aux rôles Operator (lecture), Approver (arbitrage HITL) et Admin.All (administration)."], ["CHK-06", "Managed Identity (0 Clé)", "Confirmer l'absence de clés statiques Cosmos DB, Event Hubs, Storage et Foundry au profit de DefaultAzureCredential."], ["CHK-07", "Cloisonnement Private Link", "Raccorder Cosmos DB, Event Hubs, Blob Storage, Key Vault et AI Foundry via Azure Private Endpoints dans le VNet dédié."], ["CHK-08", "Zéro Port Entrant Worker", "Vérifier que le conteneur fabric_agent_consumer n'expose aucun port entrant public ni Ingress externe."], ["CHK-09", "Transport Event Hubs", "Choisir TCP 5671 (AMQPS) ou activer le mode 100 % TCP 443 (AMQP over WebSockets) selon la politique pare-feu."], ["CHK-10", "Anonymisation PII & Logs", "Vérifier l'activation d'Azure AI Language PII et OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false."], ["CHK-11", "Gouvernance Humaine HITL", "Valider le seuil financier HITL_THRESHOLD_EUR et la piste d'audit horodatée sur les dossiers critiques P3."], ["CHK-12", "Continuité Locale 0-Token", "Tester le coupe-circuit APIM et le maintien de la supervision par le Rules Engine local en simulation de coupure LLM."]];
+    const PROD_ENV = "# ==============================================================================\n# PROFIL DE DURCISSEMENT PRODUCTION — HOMOLOGATION RSSI / SECOPS (v30)\n# ==============================================================================\nENVIRONMENT=production\nALLOWED_ORIGINS=https://tour-de-controle.entreprise.fr\n\n# 1. Verrouillage Zéro-CDN strict (aucun téléchargement externe au démarrage)\nZERO_CDN_AUTO_BOOTSTRAP=false\nCSP_STRICT_SELF_HOSTED=true\nCSP_STRICT_AIRGAPPED_IMAGES=true\nCSP_ALLOW_HTTPS_IMAGES=false\n\n# 2. Cartographie same-origin via Azure Maps côté serveur uniquement\nMAP_TILES_PROVIDER=azure_maps\nAZURE_MAPS_CLIENT_ID=<managed-identity-client-id>\nMAP_SATELLITE_ENABLE_IGN_HD=false\n\n# 3. Authentification Zero-Trust Microsoft Entra ID & RBAC\nENTRA_TENANT_ID=<entra-tenant-uuid>\nENTRA_CLIENT_ID=<entra-app-client-uuid>\nALLOW_INITIAL_ADMIN_BOOTSTRAP=false\n\n# 4. Confidentialité RGPD & Gouvernance EU AI Act (HITL)\nOTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false\nHITL_THRESHOLD_EUR=300\nFABRIC_ENABLED=false";
+
+    let selectedFlowId = null;
+
+    // 1. Barre latérale rétractable & navigation par onglets
+    const btnCollapse = document.getElementById('btn-toggle-sidebar');
+    btnCollapse.addEventListener('click', () => {
+      const collapsed = document.body.classList.toggle('is-collapsed');
+      document.getElementById('collapse-lbl').textContent = collapsed ? '»' : 'Réduire';
+    });
+
+    function activateTab(tabId) {
+      document.querySelectorAll('.nav-tab-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === tabId));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('is-visible', p.id === 'pane-' + tabId));
+    }
+    document.querySelectorAll('.nav-tab-btn').forEach((b) => b.addEventListener('click', () => activateTab(b.dataset.tab)));
+
+    document.querySelectorAll('[data-zone-jump]').forEach((card) => {
+      card.addEventListener('click', () => {
+        document.getElementById('scope-filter').value = card.getAttribute('data-zone-jump');
+        renderFlowsTable();
+        activateTab('flows');
+      });
+    });
+
+    // 2. Matrice interactive des flux & simulation 100 % TCP 443
+    const cb443 = document.getElementById('cb-force-443');
+    const lbl443 = document.getElementById('lbl-toggle-443');
+    const profSel = document.getElementById('profile-select');
+    const searchIn = document.getElementById('search-input');
+    const scopeSel = document.getElementById('scope-filter');
+    const portSel = document.getElementById('port-filter');
+    const reqSel = document.getElementById('req-filter');
+    const flowsBody = document.getElementById('flows-body');
+
+    function isOpenInProfile(f, prof) {
+      if (prof === 'all') return true;
+      return Array.isArray(f.profiles) && f.profiles.includes(prof);
+    }
+
+    function effectivePortLabel(f) {
+      return cb443.checked ? f.proto_port_443 : f.proto_port;
+    }
+
+    function effectivePortTag(f) {
+      return (cb443.checked && f.port_tag === '5671') ? '443' : f.port_tag;
+    }
+
+    function pillForStatus(st) {
+      if (st.includes('Requis')) return 'pill-emerald';
+      if (st.includes('Optionnel')) return 'pill-amber';
+      return 'pill-indigo';
+    }
+
+    function renderFlowsTable() {
+      const force443 = cb443.checked;
+      lbl443.classList.toggle('is-on', force443);
+      document.getElementById('top-ports-summary').textContent = force443 ? '100 % TCP 443 (Externe)' : 'TCP 443 + 5671';
+      document.getElementById('hud-worker-port').textContent = force443 ? 'Sortant : 100 % TCP 443' : 'Sortant : 443 & 5671';
+
+      const prof = profSel.value;
+      const q = (searchIn.value || '').trim().toLowerCase();
+      const sc = scopeSel.value;
+      const pt = portSel.value;
+      const rq = reqSel.value;
+
+      let activeCnt = 0;
+      FLOWS.forEach((f) => { if (isOpenInProfile(f, prof)) activeCnt++; });
+      document.getElementById('top-active-flows').textContent = activeCnt + ' / ' + FLOWS.length;
+
+      const list = FLOWS.filter((f) => {
+        if (sc === 'INTERNAL' && !(f.scope === 'INTERNAL' || f.scope === 'INGEST')) return false;
+        else if (sc !== 'ALL' && sc !== 'INTERNAL' && f.scope !== sc) return false;
+        if (pt !== 'ALL' && effectivePortTag(f) !== pt) return false;
+        if (rq === 'REQ' && !f.status.includes('Requis')) return false;
+        if (rq === 'OPT' && f.status.includes('Requis')) return false;
+        if (q) {
+          const hay = [f.id, f.zone_src, f.zone_dst, f.direction, effectivePortLabel(f), f.target, f.auth, f.usage, f.status, f.fw_rule].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('nav-flows-badge').textContent = String(list.length);
+
+      flowsBody.innerHTML = list.map((f) => {
+        const openNow = isOpenInProfile(f, prof);
+        const selCls = selectedFlowId === f.id ? 'is-selected' : '';
+        const closedCls = openNow ? '' : 'is-closed-profile';
+        const pBadge = openNow
+          ? '<span class="pill pill-cyan mono" style="margin-top:4px;">Ouvert (Profil actif)</span>'
+          : '<span class="pill pill-rose mono" style="margin-top:4px;">Fermé (Profil actif)</span>';
+        return `
+          <tr class="${selCls} ${closedCls}" data-flow-id="${f.id}">
+            <td><strong class="mono" style="color:var(--azure-blue);">${f.id}</strong></td>
+            <td>
+              <div style="font-weight:700;color:var(--text-main);">${f.zone_src} &rarr; ${f.zone_dst}</div>
+              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${f.direction}</div>
+            </td>
+            <td><span class="pill ${effectivePortTag(f) === '443' ? 'pill-cyan' : 'pill-slate'} mono">${effectivePortLabel(f)}</span></td>
+            <td><code class="code-chip mono">${f.target}</code></td>
+            <td>
+              <div>${f.usage}</div>
+              <div style="margin-top:4px;font-size:10.5px;color:var(--indigo-txt);"><strong>Auth :</strong> ${f.auth}</div>
+            </td>
+            <td>
+              <span class="pill ${pillForStatus(f.status)}">${f.status}</span><br/>
+              ${pBadge}
+            </td>
+          </tr>`;
+      }).join('');
+
+      flowsBody.querySelectorAll('tr[data-flow-id]').forEach((tr) => {
+        tr.addEventListener('click', () => {
+          const fid = tr.getAttribute('data-flow-id');
+          const found = FLOWS.find((x) => x.id === fid);
+          if (!found) return;
+          selectedFlowId = fid;
+          const ruleTxt = cb443.checked && found.id === 'FLX-09'
+            ? 'ALLOW TCP 443 (AMQP over WebSockets) | SRC: SUBNET_BACKEND_WORKERS -> DST: PE_EVENTHUBS (<namespace-eh>.servicebus.windows.net)'
+            : found.fw_rule + ' (' + found.target + ')';
+          document.getElementById('insp-title').textContent = found.id + ' • ' + found.direction.toUpperCase();
+          document.getElementById('insp-rule').textContent = ruleTxt;
+          document.getElementById('flow-inspector').classList.add('is-open');
+          renderFlowsTable();
+        });
+      });
+    }
+
+    [cb443, profSel, searchIn, scopeSel, portSel, reqSel].forEach((el) => {
+      el.addEventListener('input', renderFlowsTable);
+      el.addEventListener('change', renderFlowsTable);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      searchIn.value = '';
+      scopeSel.value = 'ALL';
+      portSel.value = 'ALL';
+      reqSel.value = 'ALL';
+      selectedFlowId = null;
+      document.getElementById('flow-inspector').classList.remove('is-open');
+      renderFlowsTable();
+    });
+
+    document.getElementById('btn-close-insp').addEventListener('click', () => {
+      selectedFlowId = null;
+      document.getElementById('flow-inspector').classList.remove('is-open');
+      renderFlowsTable();
+    });
+
+    document.getElementById('btn-copy-rule').addEventListener('click', (ev) => {
+      const txt = document.getElementById('insp-rule').textContent;
+      if (navigator.clipboard && txt) {
+        navigator.clipboard.writeText(txt);
+        const b = ev.currentTarget;
+        const old = b.textContent;
+        b.textContent = 'Règle copiée !';
+        setTimeout(() => { b.textContent = old; }, 1500);
+      }
+    });
+
+    // 3. Export CSV Pare-feu & Export Microsoft Word (.doc) en 1 clic
+    function downloadFirewallCsv() {
+      const cols = ['ID', 'Source', 'Destination', 'Sens_Ouverture', 'Protocole_Port', 'FQDN_Cible', 'Authentification', 'Statut_SSI', 'Regle_Firewall', 'Usage'];
+      const esc = (v) => '"' + String(v || '').replace(/"/g, '""') + '"';
+      const rows = [cols.join(';')];
+      FLOWS.forEach((f) => {
+        rows.push([f.id, f.zone_src, f.zone_dst, f.direction, effectivePortLabel(f), f.target, f.auth, f.status, f.fw_rule, f.usage].map(esc).join(';'));
+      });
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'matrice-flux-rssi-tour-de-controle-ia.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    document.getElementById('btn-dl-csv-top').addEventListener('click', downloadFirewallCsv);
+    document.getElementById('btn-dl-csv-side').addEventListener('click', downloadFirewallCsv);
+
+    document.getElementById('btn-dl-word').addEventListener('click', () => {
+      const rowsHtml = FLOWS.map((f) => `
+        <tr>
+          <td style="border:1px solid #cbd5e1;padding:6px;font-weight:bold;color:#0284c7;">${f.id}</td>
+          <td style="border:1px solid #cbd5e1;padding:6px;"><b>${f.zone_src}</b> &rarr; ${f.zone_dst}<br/><small style="color:#64748b;">${f.direction}</small></td>
+          <td style="border:1px solid #cbd5e1;padding:6px;font-weight:bold;">${effectivePortLabel(f)}</td>
+          <td style="border:1px solid #cbd5e1;padding:6px;font-family:Consolas,monospace;font-size:9pt;">${f.target}</td>
+          <td style="border:1px solid #cbd5e1;padding:6px;">${f.usage}<br/><i>Auth : ${f.auth}</i></td>
+          <td style="border:1px solid #cbd5e1;padding:6px;font-weight:bold;">${f.status}</td>
+        </tr>`).join('');
+      const wordDoc = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+        <head><meta charset="utf-8"><title>Dossier Homologation RSSI - Tour de Controle IA</title></head>
+        <body style="font-family:'Segoe UI',Arial,sans-serif;font-size:10pt;color:#1e293b;">
+          <h1 style="color:#0f172a;border-bottom:3px solid #0284c7;padding-bottom:6px;">Dossier d'Homologation Sécurité &amp; Matrice des Flux RSSI — Tour de Contrôle IA (v30)</h1>
+          <p><b>Architecture :</b> Zéro-CDN auto-hébergé (<code>script-src 'self'</code>) • Authentification Zero-Trust Microsoft Entra ID &amp; Managed Identity • Conformité RGPD &amp; EU AI Act (HITL).</p>
+          <h2 style="color:#0284c7;margin-top:16px;">1. Matrice Complète des Flux &amp; Ports Réseau (FLX-01 à FLX-18)</h2>
+          <table style="border-collapse:collapse;width:100%;font-size:9pt;">
+            <thead>
+              <tr style="background:#0f172a;color:#ffffff;">
+                <th style="border:1px solid #0f172a;padding:7px;">ID</th>
+                <th style="border:1px solid #0f172a;padding:7px;">Source &rarr; Destination (Sens)</th>
+                <th style="border:1px solid #0f172a;padding:7px;">Port / Protocole</th>
+                <th style="border:1px solid #0f172a;padding:7px;">FQDN / Cible</th>
+                <th style="border:1px solid #0f172a;padding:7px;">Usage &amp; Authentification</th>
+                <th style="border:1px solid #0f172a;padding:7px;">Statut SSI</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <h2 style="color:#0284c7;margin-top:18px;">2. Profil de Durcissement Production (.env)</h2>
+          <pre style="background:#f1f5f9;padding:10px;border:1px solid #cbd5e1;font-family:Consolas,monospace;font-size:8.5pt;">${PROD_ENV}</pre>
+        </body></html>`;
+      const blob = new Blob(['\uFEFF' + wordDoc], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dossier-homologation-rssi-tour-de-controle-ia.doc';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // 4. Tableaux OWASP & /vendor
+    document.getElementById('headers-body').innerHTML = HEADERS.map((h) => `
+      <tr>
+        <td><strong class="mono" style="color:var(--text-main);">${h[0]}</strong></td>
+        <td><code class="code-chip mono">${h[1]}</code></td>
+        <td>${h[2]}</td>
+      </tr>`).join('');
+
+    document.getElementById('vendor-body').innerHTML = VENDOR.map((v) => `
+      <tr>
+        <td><strong>${v[0]}</strong></td>
+        <td><span class="pill pill-indigo mono">${v[1]}</span></td>
+        <td><code class="code-chip mono">${v[2]}</code></td>
+        <td>${v[3]}</td>
+      </tr>`).join('');
+
+    // 5. Bloc .env & Checklist persistante
+    document.getElementById('env-block').textContent = PROD_ENV;
+    document.getElementById('btn-copy-env').addEventListener('click', (ev) => {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(PROD_ENV);
+        const b = ev.currentTarget;
+        const prev = b.textContent;
+        b.textContent = 'Copié !';
+        setTimeout(() => { b.textContent = prev; }, 1600);
+      }
+    });
+
+    const chkBody = document.getElementById('chk-body');
+    let savedChecks = null;
+    try { savedChecks = JSON.parse(localStorage.getItem('tc_rssi_chk_v30') || 'null'); } catch (_e) {}
+
+    function syncChecklistUI() {
+      const boxes = chkBody.querySelectorAll('input[type="checkbox"]');
+      let done = 0;
+      const stateArr = [];
+      boxes.forEach((cb, i) => {
+        const item = cb.closest('.chk-item');
+        if (cb.checked) { done++; item.classList.add('is-done'); }
+        else { item.classList.remove('is-done'); }
+        stateArr[i] = cb.checked;
+      });
+      try { localStorage.setItem('tc_rssi_chk_v30', JSON.stringify(stateArr)); } catch (_e) {}
+      const pct = Math.round((done / boxes.length) * 100);
+      document.getElementById('prog-fill').style.width = pct + '%';
+      document.getElementById('prog-label').textContent = done + ' / ' + boxes.length;
+      document.getElementById('nav-chk-count').textContent = done + '/' + boxes.length;
+    }
+
+    chkBody.innerHTML = CHECKLIST.map((c, idx) => {
+      const isChecked = Array.isArray(savedChecks) ? Boolean(savedChecks[idx]) : true;
+      return `
+        <label class="chk-item ${isChecked ? 'is-done' : ''}">
+          <input type="checkbox" ${isChecked ? 'checked' : ''} />
+          <div>
+            <div style="font-size:12px;font-weight:800;color:var(--text-main);"><span class="mono" style="color:var(--azure-blue);margin-right:6px;">${c[0]}</span>${c[1]}</div>
+            <div style="font-size:11.3px;color:var(--text-body);margin-top:2px;">${c[2]}</div>
+          </div>
+        </label>`;
+    }).join('');
+    chkBody.querySelectorAll('input[type="checkbox"]').forEach((cb) => cb.addEventListener('change', syncChecklistUI));
+
+    document.getElementById('btn-print-view').addEventListener('click', () => window.print());
+
+    renderFlowsTable();
+    syncChecklistUI();
+  </script>
+</body>
+</html>

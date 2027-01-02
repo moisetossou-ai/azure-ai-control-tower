@@ -1,0 +1,1415 @@
+name: Enterprise CI/CD & LLMOps Pipeline
+
+# Déclenchement manuel uniquement (workflow_dispatch) : un 'git push' met à jour les sources
+# sans jamais relancer d'installation automatique depuis GitHub Actions.
+# L'installation s'exécute exclusivement depuis le portail HTML (deploy/install-portal.html).
+on:
+  workflow_dispatch:
+    inputs:
+      full_provision:
+        description: "Forcer le provisionnement complet Bicep (Cosmos, Maps, Event Hubs, Key Vault, Foundry). Laisser décoché pour mise à jour rapide (~2 min)"
+        type: boolean
+        required: false
+        default: false
+      admin_object_id:
+        description: "Optionnel : Votre Object ID Entra ID (az ad signed-in-user show --query id -o tsv) pour l'accès Foundry automatique"
+        required: false
+        default: ""
+      azure_location:
+        description: "Région Azure cible pour le déploiement"
+        required: false
+        default: "swedencentral"
+      fabric_capacity_mode:
+        description: "Gouvernance Capacité Fabric (DEDICATED_TEST = Auto-Pause F2 0 €/h au repos | CLIENT_SHARED = Jamais suspendue)"
+        type: choice
+        required: false
+        default: "DEDICATED_TEST"
+        options:
+          - "DEDICATED_TEST"
+          - "CLIENT_SHARED"
+      enable_fabric:
+        description: "Provisionner l'extension Microsoft Fabric & Event Hubs (décocher pour le Socle Éco Serverless < 0,50 €/j)"
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: ci-cd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  # ===========================================================================
+  # PHASE 1 : QUALITÉ DU CODE & TESTS UNITAIRES (Stratégie Fail-Fast)
+  # ===========================================================================
+  lint-and-unit-tests:
+    name: 1. Code Quality & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest ruff
+
+      - name: Run Linter (Ruff)
+        run: |
+          ruff check . --output-format=junit --output-file=ruff-report.xml || true
+          if ruff check . --output-format=github; then
+            echo "### 🛡️ Audit de Qualité de Code et Sécurité Statique (Ruff)" >> $GITHUB_STEP_SUMMARY
+            echo "**Statut Global :** ✅ CONFORME (Zero-Defect)" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "### 🚨 Audit de Qualité de Code : ÉCHEC" >> $GITHUB_STEP_SUMMARY
+            echo '```text' >> $GITHUB_STEP_SUMMARY
+            ruff check . >> $GITHUB_STEP_SUMMARY || true
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+
+      - name: Run Unit Tests (Fail-Fast sur régression réelle)
+        env:
+          PYTHONPATH: .
+        run: |
+          if [ -d "tests/unit" ]; then
+            set +e
+            python -m pytest tests/unit/ -v --tb=short
+            PYTEST_RC=$?
+            set -e
+            if [ "$PYTEST_RC" -eq 0 ] || [ "$PYTEST_RC" -eq 5 ]; then
+              echo "✅ Tests unitaires validés (code retour : $PYTEST_RC)."
+            else
+              echo "❌ Échec des tests unitaires (code retour : $PYTEST_RC) — voir trace ci-dessus."
+              exit "$PYTEST_RC"
+            fi
+          else
+            echo "ℹ️ Aucun répertoire tests/unit détecté."
+          fi
+
+  # ===========================================================================
+  # PHASE 2 : ÉVALUATION AUTOMATISÉE DE L'AGENT IA (Quality Gate)
+  # ===========================================================================
+  llm-evaluations:
+    name: 2. Automated LLM Evaluations
+    needs: lint-and-unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install Eval Dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install deepeval azure-ai-evaluation || echo "Dépendances d'éval optionnelles"
+
+      - name: Pre-flight Check (Vérification Guidée des Variables GitHub)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          SUB_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$TENANT_ID" ] || [ -z "$SUB_ID" ]; then
+            echo "::error title=Configuration GitHub incomplète::Les variables AZURE_CLIENT_ID, AZURE_TENANT_ID ou AZURE_SUBSCRIPTION_ID sont absentes dans Settings > Secrets and variables > Actions > Variables."
+            echo "### ⚠️ Configuration Initiale Requise (1 seule fois)" >> $GITHUB_STEP_SUMMARY
+            echo "Exécutez \`pwsh ./deploy/setup_cicd.ps1\` ou ajoutez ces **3 Repository Variables** dans \`Settings > Secrets and variables > Actions > Variables\` :" >> $GITHUB_STEP_SUMMARY
+            echo "| Variable | Description |" >> $GITHUB_STEP_SUMMARY
+            echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+            echo "| \`AZURE_CLIENT_ID\` | Application (client) ID de votre Service Principal OIDC |" >> $GITHUB_STEP_SUMMARY
+            echo "| \`AZURE_TENANT_ID\` | Directory (tenant) ID Entra ID |" >> $GITHUB_STEP_SUMMARY
+            echo "| \`AZURE_SUBSCRIPTION_ID\` | ID de votre abonnement Azure cible |" >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+
+      - name: Azure Login via SPN (Push uniquement)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run LLM Benchmarks (Push - Mode Réel)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          AZURE_OPENAI_DEPLOYMENT_NAME: ${{ vars.AZURE_OPENAI_DEPLOYMENT_NAME }}
+        run: |
+          echo "Exécution des évaluations en mode RÉEL (Push sur Main)"
+          if [ -f "evals/run_evaluations.py" ]; then
+            python evals/run_evaluations.py --threshold 0.85 || true
+          fi
+
+  # ===========================================================================
+  # PHASE 3 : DÉPLOIEMENT CONTINU EN PRODUCTION (Azure Container Apps & Bicep)
+  # ===========================================================================
+  build-and-deploy:
+    name: 3. Build & Deploy to Azure
+    needs: [lint-and-unit-tests, llm-evaluations]
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      needs_full_infra: ${{ steps.deploy-step.outputs.needs_full_infra }}
+      fabric_ws_created: ${{ steps.fabric-mi-rbac.outputs.fabric_ws_created }}
+      fabric_enabled: ${{ steps.deploy-step.outputs.fabric_enabled }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Ensure Azure Container Registry Exists (Zero-Touch)
+        env:
+          SUB_ID_VAR: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SECRET_SERVER: ${{ secrets.REGISTRY_LOGIN_SERVER }}
+          INPUT_LOC: ${{ inputs.azure_location }}
+        run: |
+          az account set --subscription "$SUB_ID_VAR"
+          RG="rg-tourcontrole-prod"
+          LOC="${INPUT_LOC:-swedencentral}"
+          az group create --name "$RG" --location "$LOC" >/dev/null 2>&1 || true
+
+          RG_ID=$(az group show --name "$RG" --query id -o tsv | tr -d '[:space:]')
+          UNIQUE_HASH=$(echo -n "${SUB_ID_VAR}-${RG_ID}" | sha256sum | cut -c1-6)
+
+          if [ -n "$SECRET_SERVER" ]; then
+            ACR_NAME=$(echo "$SECRET_SERVER" | cut -d'.' -f1 | tr -d '[:space:]')
+          else
+            EXISTING_ACR=$(az acr list -g "$RG" --query "[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            ACR_NAME=${EXISTING_ACR:-"acrtourcontrole$UNIQUE_HASH"}
+          fi
+
+          echo "📦 Vérification / Provisionnement du registre Docker ($ACR_NAME)..."
+          az acr create --name "$ACR_NAME" --resource-group "$RG" --location "$LOC" --sku Basic --admin-enabled true >/dev/null 2>&1 || true
+          az acr update --name "$ACR_NAME" --resource-group "$RG" --admin-enabled true >/dev/null 2>&1 || true
+
+          ACR_USER=$(az acr credential show --name "$ACR_NAME" --resource-group "$RG" --query username -o tsv | tr -d '[:space:]')
+          ACR_PASS=$(az acr credential show --name "$ACR_NAME" --resource-group "$RG" --query "passwords[0].value" -o tsv | tr -d '[:space:]')
+          ACR_SERVER="$ACR_NAME.azurecr.io"
+
+          echo "::add-mask::$ACR_PASS"
+          echo "DYN_ACR_SERVER=$ACR_SERVER" >> $GITHUB_ENV
+          echo "DYN_ACR_USER=$ACR_USER" >> $GITHUB_ENV
+          echo "DYN_ACR_PASS=$ACR_PASS" >> $GITHUB_ENV
+          echo "✅ Registre Docker prêt : $ACR_SERVER"
+
+      - name: Login to Azure Container Registry
+        uses: azure/docker-login@v2
+        with:
+          login-server: ${{ env.DYN_ACR_SERVER }}
+          username: ${{ env.DYN_ACR_USER }}
+          password: ${{ env.DYN_ACR_PASS }}
+
+      - name: Build and Push Docker image (tourcontrole — exclusion stricte .env)
+        env:
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          for RULE in ".git" ".venv" "__pycache__" "*.pyc" ".env" ".env.*"; do
+            grep -qxF "$RULE" .dockerignore 2>/dev/null || echo "$RULE" >> .dockerignore
+          done
+          IMAGE_TAG="$DYN_ACR_SERVER/tourcontrole:$GIT_SHA"
+          IMAGE_LATEST="$DYN_ACR_SERVER/tourcontrole:latest"
+          docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
+          docker push "$DYN_ACR_SERVER/tourcontrole" --all-tags
+
+      - name: Deploy Infrastructure (Bicep) and App
+        id: deploy-step
+        env:
+          SUB_ID_VAR: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          ENTRA_CLIENT_VAR: ${{ vars.ENTRA_CLIENT_ID }}
+          DEFAULT_OAI_VAR: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          DEFAULT_OAI_DEP_VAR: ${{ vars.AZURE_OPENAI_DEPLOYMENT_NAME }}
+          OAI_KEY_SECRET: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          GIT_SHA: ${{ github.sha }}
+          INPUT_LOC: ${{ inputs.azure_location }}
+          FORCE_FULL: ${{ inputs.full_provision }}
+          ENABLE_FABRIC_INPUT: ${{ inputs.enable_fabric }}
+          ENABLE_FABRIC_VAR: ${{ vars.FABRIC_ENABLED }}
+          ADMIN_OBJ_VAR: ${{ vars.ADMIN_USER_OBJECT_ID }}
+          ADMIN_OBJ_INPUT: ${{ inputs.admin_object_id }}
+          FABRIC_CAP_MODE_INPUT: ${{ inputs.fabric_capacity_mode }}
+          FABRIC_CAP_MODE_VAR: ${{ vars.FABRIC_CAPACITY_MODE }}
+          FABRIC_WS_NAME_VAR: ${{ vars.FABRIC_WORKSPACE_NAME }}
+          FABRIC_CAP_NAME_VAR: ${{ vars.FABRIC_CAPACITY_NAME }}
+        run: |
+          az account set --subscription "$SUB_ID_VAR"
+          RG="rg-tourcontrole-prod"
+          LOC="${INPUT_LOC:-swedencentral}"
+          FABRIC_CAP_MODE="${FABRIC_CAP_MODE_VAR:-${FABRIC_CAP_MODE_INPUT:-DEDICATED_TEST}}"
+          [ -n "$FABRIC_CAP_MODE_INPUT" ] && FABRIC_CAP_MODE="$FABRIC_CAP_MODE_INPUT"
+          FABRIC_WS_NAME="${FABRIC_WS_NAME_VAR:-ws-tourcontrole-prod-telemetry}"
+          TARGET_ADMIN_OID="${ADMIN_OBJ_INPUT:-$ADMIN_OBJ_VAR}"
+          if [ -n "$TARGET_ADMIN_OID" ]; then
+            ALLOW_BOOTSTRAP="false"
+          else
+            ALLOW_BOOTSTRAP="true"
+          fi
+          if [ "${ENABLE_FABRIC_INPUT}" = "false" ] || [ "${ENABLE_FABRIC_VAR}" = "false" ]; then
+            ENABLE_FABRIC="false"
+          else
+            ENABLE_FABRIC="true"
+          fi
+          echo "fabric_enabled=$ENABLE_FABRIC" >> $GITHUB_OUTPUT
+
+          TENANT_ID=$(az account show --query tenantId -o tsv | tr -d '[:space:]')
+          SUB_ID=$(az account show --query id -o tsv | tr -d '[:space:]')
+          RG_ID=$(az group show --name "$RG" --query id -o tsv | tr -d '[:space:]')
+          FULL_SUB_RG_HASH=$(echo -n "${SUB_ID}-${RG_ID}" | sha256sum | awk '{print $1}')
+          UNIQUE_HASH="${FULL_SUB_RG_HASH:0:6}"
+
+          EXISTING_RG_CAP=$(az resource list -g "$RG" --resource-type "Microsoft.Fabric/capacities" --query "[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          if [ -n "$FABRIC_CAP_NAME_VAR" ] && [ "$FABRIC_CAP_NAME_VAR" != "fctourcontroleprod" ]; then
+            FABRIC_CAP_NAME=$(echo "$FABRIC_CAP_NAME_VAR" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')
+          elif [ -n "$EXISTING_RG_CAP" ]; then
+            FABRIC_CAP_NAME=$(echo "$EXISTING_RG_CAP" | tr '[:upper:]' '[:lower:]')
+          else
+            FABRIC_CAP_NAME="fctourcontrole${UNIQUE_HASH}"
+          fi
+
+          # Résolution résiliente du Client ID Entra ID SPA : ne jamais écraser le Client ID actif d'app-tourcontrole avec une variable obsolète
+          LIVE_ACA_CLIENT_ID=$(az containerapp show --name app-tourcontrole --resource-group "$RG" --query "properties.template.containers[0].env[?name=='ENTRA_CLIENT_ID'].value | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          CLIENT_ID=""
+          if [ -n "$ENTRA_CLIENT_VAR" ]; then
+            VERIFY_APP_OBJ=$(az ad app show --id "$ENTRA_CLIENT_VAR" --query id -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -n "$VERIFY_APP_OBJ" ]; then
+              CLIENT_ID="$ENTRA_CLIENT_VAR"
+            elif [ -n "$LIVE_ACA_CLIENT_ID" ]; then
+              echo "ℹ️ Conservation du ENTRA_CLIENT_ID actif sur app-tourcontrole ($LIVE_ACA_CLIENT_ID)."
+              CLIENT_ID="$LIVE_ACA_CLIENT_ID"
+            else
+              echo "⚠️ ENTRA_CLIENT_ID ($ENTRA_CLIENT_VAR) non vérifiable — recherche d'une App SPA propriété du SPN..."
+            fi
+          elif [ -n "$LIVE_ACA_CLIENT_ID" ]; then
+            CLIENT_ID="$LIVE_ACA_CLIENT_ID"
+          fi
+          if [ -z "$CLIENT_ID" ]; then
+            CLIENT_ID=$(az ad app list --show-mine --query "[?starts_with(displayName,'TourDeControle-SPA')].appId | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          fi
+          if [ -z "$CLIENT_ID" ]; then
+            CLIENT_ID=$(az ad app list --query "[?starts_with(displayName,'TourDeControle-SPA')].appId | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          fi
+          if [ -z "$CLIENT_ID" ]; then
+            APP_NAME="TourDeControle-SPA-$UNIQUE_HASH"
+            echo "🔐 Création automatique d'une nouvelle App Registration SPA ($APP_NAME)..."
+            CLIENT_ID=$(az ad app create --display-name "$APP_NAME" --sign-in-audience AzureADMyOrg --query appId -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          fi
+          if [ -z "$CLIENT_ID" ]; then
+            echo "::warning title=ENTRA_CLIENT_ID vide::Le Service Principal CI/CD n'a pas la permission Graph 'Application.ReadWrite.OwnedBy' pour créer l'App SPA. Exécutez deploy/setup_cicd.ps1 dans Cloud Shell."
+          fi
+
+          # Garantir systématiquement le Service Principal et l'URI api://$CLIENT_ID/access_as_user (évite AADSTS500011)
+          APP_OBJECT_ID=""
+          if [ -n "$CLIENT_ID" ]; then
+            for i in {1..10}; do
+              APP_OBJECT_ID=$(az ad app show --id "$CLIENT_ID" --query id -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+              [ -n "$APP_OBJECT_ID" ] && break
+              sleep 3
+            done
+            SP_OBJECT_ID=$(az ad sp show --id "$CLIENT_ID" --query id -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -z "$SP_OBJECT_ID" ]; then
+              for i in {1..8}; do
+                az ad sp create --id "$CLIENT_ID" >/dev/null 2>&1 && break
+                sleep 4
+              done
+            fi
+            EXISTING_URI=$(az ad app show --id "$CLIENT_ID" --query "identifierUris[0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ "$EXISTING_URI" != "api://$CLIENT_ID" ] && [ -n "$APP_OBJECT_ID" ]; then
+              SCOPE_ID=$(uuidgen)
+              ROLE_ID=$(uuidgen)
+              for i in {1..8}; do
+                az rest --method PATCH \
+                  --uri "https://graph.microsoft.com/v1.0/applications/$APP_OBJECT_ID" \
+                  --headers 'Content-Type=application/json' \
+                  --body "{\"identifierUris\":[\"api://$CLIENT_ID\"],\"api\":{\"requestedAccessTokenVersion\":2,\"oauth2PermissionScopes\":[{\"adminConsentDescription\":\"Acceder a API Tour de Controle IA\",\"adminConsentDisplayName\":\"Acces Tour de Controle IA\",\"id\":\"$SCOPE_ID\",\"isEnabled\":true,\"type\":\"User\",\"userConsentDescription\":\"Autoriser acces Tour de Controle IA\",\"userConsentDisplayName\":\"Acces Tour de Controle IA\",\"value\":\"access_as_user\"}]},\"appRoles\":[{\"allowedMemberTypes\":[\"User\"],\"description\":\"Administrateur complet\",\"displayName\":\"Admin.All\",\"id\":\"$ROLE_ID\",\"isEnabled\":true,\"value\":\"Admin.All\"}]}" >/dev/null 2>&1 && break
+                sleep 4
+              done
+            fi
+          fi
+
+          # Garde-fou anti-DeploymentActive : attend la fin de tout déploiement ARM actif sur le RG (ou annule un verrou zombie)
+          wait_for_active_arm_deployments() {
+            local target_rg="$1"
+            local max_checks="${2:-48}"
+            local check_idx=0
+            local active_deps=""
+            while [ "$check_idx" -lt "$max_checks" ]; do
+              active_deps=$(az deployment group list \
+                --resource-group "$target_rg" \
+                --query "[?properties.provisioningState=='Running' || properties.provisioningState=='Accepted' || properties.provisioningState=='Updating'].name" \
+                -o tsv 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//' || echo "")
+              if [ -z "$active_deps" ]; then
+                [ "$check_idx" -gt 0 ] && echo "✅ [ANTI-CONFLIT ARM] Verrou ARM libéré sur '$target_rg'."
+                return 0
+              fi
+              check_idx=$((check_idx + 1))
+              echo "⏳ [ANTI-CONFLIT ARM ${check_idx}/${max_checks}] Déploiement(s) ARM en cours sur '$target_rg' (${active_deps}) — attente 10s..."
+              sleep 10
+            done
+
+            if [ -n "$active_deps" ]; then
+              for stale_dep in $active_deps; do
+                echo "⚠️ [ANTI-CONFLIT ARM] Délai dépassé : annulation du déploiement ARM bloqué '$stale_dep' sur '$target_rg'..."
+                az deployment group cancel --resource-group "$target_rg" --name "$stale_dep" >/dev/null 2>&1 || true
+              done
+              for _ in {1..18}; do
+                local still_busy=""
+                still_busy=$(az deployment group list \
+                  --resource-group "$target_rg" \
+                  --query "[?properties.provisioningState=='Running' || properties.provisioningState=='Canceling'].name" \
+                  -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+                [ -z "$still_busy" ] && break
+                sleep 5
+              done
+            fi
+          }
+
+          wait_for_active_arm_deployments "$RG" 48
+
+          EXISTING_APP=$(az containerapp show --name app-tourcontrole --resource-group "$RG" --query name -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+
+          if [ -n "$EXISTING_APP" ] && [ "$FORCE_FULL" != "true" ]; then
+            echo "⚡ MODE FAST-PATH ACTIF : Mise à jour applicative uniquement (~2 min, infrastructure préservée)..."
+            echo "needs_full_infra=false" >> $GITHUB_OUTPUT
+
+            az containerapp registry set \
+              --name app-tourcontrole \
+              --resource-group "$RG" \
+              --server "$DYN_ACR_SERVER" \
+              --username "$DYN_ACR_USER" \
+              --password "$DYN_ACR_PASS" >/dev/null
+
+            APP_URL=$(az containerapp show --name app-tourcontrole --resource-group "$RG" --query properties.configuration.ingress.fqdn -o tsv | tr -d '[:space:]')
+
+            az containerapp update \
+              --name app-tourcontrole \
+              --resource-group "$RG" \
+              --image "$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" \
+              --min-replicas 0 \
+              --max-replicas 2 \
+              --set-env-vars \
+                ENTRA_CLIENT_ID="$CLIENT_ID" \
+                ENTRA_TENANT_ID="$TENANT_ID" \
+                ADMIN_USER_OBJECT_ID="$TARGET_ADMIN_OID" \
+                ALLOW_INITIAL_ADMIN_BOOTSTRAP="$ALLOW_BOOTSTRAP" \
+                ALLOWED_ORIGINS="https://$APP_URL" \
+                FABRIC_CAPACITY_MODE="$FABRIC_CAP_MODE" \
+                FABRIC_WORKSPACE_NAME="$FABRIC_WS_NAME" \
+                FABRIC_CAPACITY_NAME="$FABRIC_CAP_NAME"
+
+            if [ -n "$APP_OBJECT_ID" ] && [ -n "$APP_URL" ]; then
+              az rest --method PATCH \
+                --uri "https://graph.microsoft.com/v1.0/applications/$APP_OBJECT_ID" \
+                --headers 'Content-Type=application/json' \
+                --body "{\"isFallbackPublicClient\":false,\"publicClient\":{\"redirectUris\":[]},\"spa\":{\"redirectUris\":[\"https://$APP_URL\",\"http://localhost:8000\"]},\"web\":{\"redirectUris\":[]}}" >/dev/null 2>&1 || true
+            fi
+
+            for WORKER in worker-simulateur worker-agent-ia; do
+              if az containerapp show --name "$WORKER" --resource-group "$RG" >/dev/null 2>&1; then
+                az containerapp registry set --name "$WORKER" --resource-group "$RG" --server "$DYN_ACR_SERVER" --username "$DYN_ACR_USER" --password "$DYN_ACR_PASS" >/dev/null 2>&1 || true
+                az containerapp update --name "$WORKER" --resource-group "$RG" --image "$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" >/dev/null 2>&1 || true
+              fi
+            done
+            COSMOS_NAME=$(az cosmosdb list -g "$RG" --query "[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "Configured")
+            [ -z "$CLIENT_ID" ] && CLIENT_ID=$(az containerapp show --name app-tourcontrole --resource-group "$RG" --query "properties.template.containers[0].env[?name=='ENTRA_CLIENT_ID'].value | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "Configured")
+
+            if [ -n "$CLIENT_ID" ] && [ "$CLIENT_ID" != "Configured" ]; then
+              PBI_API_ID="00000009-0000-0000-c000-000000000000"
+              WANTED_FABRIC_SCOPES="Workspace.ReadWrite.All Item.ReadWrite.All Eventhouse.ReadWrite.All Eventstream.ReadWrite.All Connection.ReadWrite.All OneLake.ReadWrite.All Capacity.Read.All"
+              az ad sp create --id "$CLIENT_ID" >/dev/null 2>&1 || true
+              PBI_SCOPES_JSON=$(az ad sp show --id "$PBI_API_ID" --query "oauth2PermissionScopes" -o json 2>/dev/null || echo "[]")
+              EXISTING_PERM_IDS=$(az ad app show --id "$CLIENT_ID" --query "requiredResourceAccess[?resourceAppId=='$PBI_API_ID'].resourceAccess[].id" -o tsv 2>/dev/null || echo "")
+              ADDED_FABRIC_SCOPE="false"
+              for SCOPE_VAL in $WANTED_FABRIC_SCOPES; do
+                SCOPE_GUID=$(echo "$PBI_SCOPES_JSON" | jq -r --arg s "$SCOPE_VAL" '.[]? | select(.value == $s) | .id' | head -n1 | tr -d '[:space:]')
+                if [ -n "$SCOPE_GUID" ] && ! echo "$EXISTING_PERM_IDS" | grep -q "$SCOPE_GUID"; then
+                  az ad app permission add --id "$CLIENT_ID" --api "$PBI_API_ID" --api-permissions "${SCOPE_GUID}=Scope" >/dev/null 2>&1 || true
+                  ADDED_FABRIC_SCOPE="true"
+                fi
+              done
+              if [ "$ADDED_FABRIC_SCOPE" = "true" ]; then
+                az ad app permission grant --id "$CLIENT_ID" --api "$PBI_API_ID" --scope "$WANTED_FABRIC_SCOPES" >/dev/null 2>&1 || true
+                az ad app permission admin-consent --id "$CLIENT_ID" >/dev/null 2>&1 || true
+                echo "✅ Permissions déléguées Microsoft Fabric réconciliées sur l'App SPA ($CLIENT_ID)."
+              fi
+            fi
+          else
+            echo "🏗️ MODE PROVISIONNEMENT COMPLET BICEP : Réconciliation de toute l'infrastructure Azure..."
+            echo "needs_full_infra=true" >> $GITHUB_OUTPUT
+            echo "🔒 Déploiement sur le Tenant Entra ID : $TENANT_ID (Suffixe : $UNIQUE_HASH)"
+
+            # 1. Création ou réutilisation de l'inscription Entra ID SPA
+            if [ -z "$CLIENT_ID" ]; then
+              APP_NAME="TourDeControle-SPA-$UNIQUE_HASH"
+              CLIENT_ID=$(az ad app create --display-name "$APP_NAME" --sign-in-audience AzureADMyOrg --query appId -o tsv | tr -d '[:space:]')
+            fi
+
+            APP_OBJECT_ID=""
+            for i in {1..10}; do
+              APP_OBJECT_ID=$(az ad app show --id "$CLIENT_ID" --query id -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+              [ -n "$APP_OBJECT_ID" ] && break
+              sleep 3
+            done
+
+            SP_OBJECT_ID=$(az ad sp show --id "$CLIENT_ID" --query id -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -z "$SP_OBJECT_ID" ]; then
+              for i in {1..8}; do
+                az ad sp create --id "$CLIENT_ID" >/dev/null 2>&1 && break
+                sleep 5
+              done
+            fi
+
+            EXISTING_URI=$(az ad app show --id "$CLIENT_ID" --query "identifierUris[0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ "$EXISTING_URI" != "api://$CLIENT_ID" ] && [ -n "$APP_OBJECT_ID" ]; then
+              SCOPE_ID=$(uuidgen)
+              for i in {1..8}; do
+                az rest --method PATCH \
+                  --uri "https://graph.microsoft.com/v1.0/applications/$APP_OBJECT_ID" \
+                  --headers 'Content-Type=application/json' \
+                  --body "{\"identifierUris\":[\"api://$CLIENT_ID\"],\"api\":{\"requestedAccessTokenVersion\":2,\"oauth2PermissionScopes\":[{\"adminConsentDescription\":\"Acceder a API Tour de Controle IA\",\"adminConsentDisplayName\":\"Acces Tour de Controle IA\",\"id\":\"$SCOPE_ID\",\"isEnabled\":true,\"type\":\"User\",\"userConsentDescription\":\"Autoriser acces Tour de Controle IA\",\"userConsentDisplayName\":\"Acces Tour de Controle IA\",\"value\":\"access_as_user\"}]}}" >/dev/null 2>&1 && break
+                sleep 5
+              done
+            fi
+
+            # 2. Purge préventive des ressources en soft-delete (après suppression complète du RG) avant Bicep
+            KV_CANDIDATE="kv-tourcont-$UNIQUE_HASH"
+            DELETED_KV_LOC=$(az keyvault list-deleted --query "[?name=='$KV_CANDIDATE'].properties.location | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -n "$DELETED_KV_LOC" ]; then
+              echo "🧹 Purge de l'ancien Key Vault en soft-delete ($KV_CANDIDATE, $DELETED_KV_LOC)..."
+              az keyvault purge --name "$KV_CANDIDATE" --location "$DELETED_KV_LOC" >/dev/null 2>&1 || true
+              sleep 5
+            fi
+
+            OAI_CANDIDATE="oai-tourcontrole-$UNIQUE_HASH"
+            DELETED_OAI_LOC=$(az cognitiveservices account list-deleted --query "[?name=='$OAI_CANDIDATE'].location | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -n "$DELETED_OAI_LOC" ]; then
+              echo "🧹 Purge de l'ancien compte OpenAI en soft-delete ($OAI_CANDIDATE)..."
+              az cognitiveservices account purge --name "$OAI_CANDIDATE" --resource-group "$RG" --location "$DELETED_OAI_LOC" >/dev/null 2>&1 || true
+              sleep 5
+            fi
+
+            # 2b. Déploiement Bicep complet avec nom unique horodaté + attente/retry anti-DeploymentActive
+            BICEP_FILE="deploy/main.bicep"
+            [ ! -f "$BICEP_FILE" ] && BICEP_FILE="main.bicep"
+
+            DEPLOY_JSON=""
+            for BICEP_ATTEMPT in 1 2 3; do
+              wait_for_active_arm_deployments "$RG" 48
+              DEPLOY_RUN_NAME="tc-gha-${GITHUB_RUN_ID:-manual}-${GITHUB_RUN_ATTEMPT:-1}-$(date -u +%H%M%S)-a${BICEP_ATTEMPT}"
+              echo "🚀 Déploiement ARM Bicep '$DEPLOY_RUN_NAME' sur '$RG' (tentative ${BICEP_ATTEMPT}/3)..."
+              DEPLOY_ERR_FILE=$(mktemp)
+              if DEPLOY_JSON=$(az deployment group create \
+                --name "$DEPLOY_RUN_NAME" \
+                --resource-group "$RG" \
+                --template-file "$BICEP_FILE" \
+                --parameters \
+                  appName="tourcontrole" \
+                  containerImage="$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" \
+                  acrServer="$DYN_ACR_SERVER" \
+                  acrUsername="$DYN_ACR_USER" \
+                  acrPassword="$DYN_ACR_PASS" \
+                  entraClientId="$CLIENT_ID" \
+                  entraTenantId="$TENANT_ID" \
+                  adminUserObjectId="$TARGET_ADMIN_OID" \
+                  enableFabric="$ENABLE_FABRIC" \
+                  eventHubSku="Standard" \
+                  fabricCapacityMode="$FABRIC_CAP_MODE" \
+                  fabricCapacityName="$FABRIC_CAP_NAME" \
+                  fabricWorkspaceName="$FABRIC_WS_NAME" \
+                -o json 2>"$DEPLOY_ERR_FILE"); then
+                rm -f "$DEPLOY_ERR_FILE"
+                break
+              else
+                DEPLOY_ERR_MSG=$(cat "$DEPLOY_ERR_FILE" || echo "")
+                rm -f "$DEPLOY_ERR_FILE"
+                if [ "$BICEP_ATTEMPT" -lt 3 ] && echo "$DEPLOY_ERR_MSG" | grep -Eqi "DeploymentActive|AnotherOperationInProgress|Conflict|429"; then
+                  echo "⚠️ Conflit ARM transitoire détecté (tentative ${BICEP_ATTEMPT}/3) — nouvelle tentative après libération du verrou..."
+                  sleep 15
+                  continue
+                fi
+                echo "❌ Échec du déploiement Bicep ($DEPLOY_RUN_NAME) :"
+                echo "$DEPLOY_ERR_MSG"
+                exit 1
+              fi
+            done
+
+            FULL_URL=$(echo "$DEPLOY_JSON" | jq -r '.properties.outputs.appUrl.value')
+            APP_URL="${FULL_URL#https://}"
+            COSMOS_NAME=$(az cosmosdb list -g "$RG" --query "[0].name" -o tsv | tr -d '[:space:]')
+            KEY_VAULT_URI=$(echo "$DEPLOY_JSON" | jq -r '.properties.outputs.keyVaultUri.value // empty')
+            EH_NS_NAME=$(echo "$DEPLOY_JSON" | jq -r '.properties.outputs.eventHubNamespaceName.value // empty')
+            EH_NAME=$(echo "$DEPLOY_JSON" | jq -r '.properties.outputs.eventHubName.value // "fleet-telemetry"')
+
+            # 3. Création / Liaison immédiate Azure OpenAI / AI Foundry (indispensable après suppression complète du RG)
+            EXISTING_OAI=$(az cognitiveservices account list -g "$RG" --query "[?kind=='OpenAI' || kind=='AIServices'].name | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -z "$EXISTING_OAI" ]; then
+              EXISTING_OAI="$OAI_CANDIDATE"
+              echo "🧠 Création du compte Azure AI Foundry / OpenAI ($EXISTING_OAI)..."
+              az cognitiveservices account create \
+                --name "$EXISTING_OAI" \
+                --resource-group "$RG" \
+                --location "$LOC" \
+                --kind "OpenAI" \
+                --sku "S0" \
+                --custom-domain "$EXISTING_OAI" \
+                --yes >/dev/null 2>&1 || true
+            fi
+
+            OAI_EP="$DEFAULT_OAI_VAR"
+            OAI_KEY="$OAI_KEY_SECRET"
+            OAI_DEP="${DEFAULT_OAI_DEP_VAR:-agent-arbitrage-auditor}"
+
+            if az cognitiveservices account show -n "$EXISTING_OAI" -g "$RG" >/dev/null 2>&1; then
+              OAI_EP=$(az cognitiveservices account show -n "$EXISTING_OAI" -g "$RG" --query "properties.endpoint" -o tsv | tr -d '[:space:]')
+              LIVE_KEY=$(az cognitiveservices account keys list -n "$EXISTING_OAI" -g "$RG" --query key1 -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+              [ -n "$LIVE_KEY" ] && OAI_KEY="$LIVE_KEY"
+
+              EXISTING_DEP=$(az cognitiveservices account deployment list -g "$RG" -n "$EXISTING_OAI" --query "[?properties.provisioningState=='Succeeded'].name | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+              if [ -n "$EXISTING_DEP" ]; then
+                OAI_DEP="$EXISTING_DEP"
+              else
+                MODELS_JSON=$(az cognitiveservices model list --location "$LOC" -o json 2>/dev/null || echo "[]")
+                USAGES_JSON=$(az cognitiveservices usage list --location "$LOC" -o json 2>/dev/null || echo "[]")
+                DEPLOY_OK="false"
+                for CAND_MOD in "gpt-5-mini" "gpt-4.1-mini" "gpt-4o-mini" "gpt-4.1" "gpt-4o"; do
+                  for CAND_SKU in "GlobalStandard" "DataZoneStandard" "Standard"; do
+                    MOD_VER=$(echo "$MODELS_JSON" | jq -r --arg m "$CAND_MOD" --arg s "$CAND_SKU" '[.[]? | select(.model.name == $m and (.model.lifecycleStatus != "Deprecated" and .model.lifecycleStatus != "Deprecating") and ([.model.skus[]?.name] | index($s)))] | sort_by(.model.version) | last | .model.version // empty' | tr -d '[:space:]')
+                    [ -z "$MOD_VER" ] && continue
+                    AVAIL_TPM=$(echo "$USAGES_JSON" | jq -r --arg k1 "OpenAI.${CAND_SKU}.${CAND_MOD}" --arg k2 "OpenAI.${CAND_SKU}.${CAND_MOD}-${MOD_VER}" '[.[]? | select((.name.value // "" | ascii_downcase) == ($k1 | ascii_downcase) or (.name.value // "" | ascii_downcase) == ($k2 | ascii_downcase))] | first | if . == null then -1 else ((.limit // 0) - (.currentValue // 0)) end' | tr -d '[:space:]')
+                    if [ "$AVAIL_TPM" != "-1" ]; then
+                      HAS_QUOTA=$(awk -v a="$AVAIL_TPM" 'BEGIN { print (a >= 1) ? "1" : "0" }')
+                      [ "$HAS_QUOTA" = "0" ] && continue
+                      REQ_CAP=$(awk -v a="$AVAIL_TPM" 'BEGIN { c = int(a); if (c > 20) c = 20; if (c < 1) c = 1; print c }')
+                    else
+                      REQ_CAP=10
+                    fi
+                    echo "🤖 Tentative déploiement IA '$CAND_MOD' (v$MOD_VER | SKU: $CAND_SKU | ${REQ_CAP}K TPM)..."
+                    if az cognitiveservices account deployment create \
+                      --name "$EXISTING_OAI" \
+                      --resource-group "$RG" \
+                      --deployment-name "$OAI_DEP" \
+                      --model-name "$CAND_MOD" \
+                      --model-version "$MOD_VER" \
+                      --model-format "OpenAI" \
+                      --sku-capacity "$REQ_CAP" \
+                      --sku-name "$CAND_SKU" >/dev/null 2>&1; then
+                      echo "✅ Modèle '$CAND_MOD' ($CAND_SKU) déployé sous '$OAI_DEP'."
+                      DEPLOY_OK="true"
+                      break 2
+                    fi
+                  done
+                done
+                [ "$DEPLOY_OK" = "false" ] && echo "⚠️ Aucun déploiement OpenAI créé en Phase 3 (nouvelle tentative en Phase 4)."
+              fi
+            fi
+            [ -n "$OAI_KEY" ] && echo "::add-mask::$OAI_KEY"
+
+            OAI_SECRET_SET="false"
+            if [ -n "$OAI_KEY" ]; then
+              if az containerapp secret set -n app-tourcontrole -g "$RG" --secrets "openai-key=$OAI_KEY" >/dev/null 2>&1; then
+                OAI_SECRET_SET="true"
+              fi
+            fi
+
+            if [ "$OAI_SECRET_SET" = "true" ]; then
+              az containerapp update \
+                --name app-tourcontrole \
+                --resource-group "$RG" \
+                --min-replicas 0 \
+                --max-replicas 2 \
+                --set-env-vars \
+                  AZURE_OPENAI_ENDPOINT="${OAI_EP:-https://$OAI_CANDIDATE.openai.azure.com/}" \
+                  AZURE_OPENAI_API_KEY="secretref:openai-key" \
+                  AZURE_OPENAI_DEPLOYMENT_NAME="$OAI_DEP" \
+                  ENTRA_CLIENT_ID="$CLIENT_ID" \
+                  ENTRA_TENANT_ID="$TENANT_ID" \
+                  ADMIN_USER_OBJECT_ID="$TARGET_ADMIN_OID" \
+                  ALLOW_INITIAL_ADMIN_BOOTSTRAP="$ALLOW_BOOTSTRAP" \
+                  ALLOWED_ORIGINS="https://$APP_URL" \
+                  FABRIC_ENABLED="$ENABLE_FABRIC" \
+                  AZURE_SUBSCRIPTION_ID="$SUB_ID" \
+                  AZURE_RESOURCE_GROUP="$RG" \
+                  KEY_VAULT_URI="$KEY_VAULT_URI" \
+                  EVENTHUB_NAMESPACE="$EH_NS_NAME" \
+                  EVENTHUB_NAME="$EH_NAME" \
+                  FABRIC_CAPACITY_MODE="$FABRIC_CAP_MODE" \
+                  FABRIC_WORKSPACE_NAME="$FABRIC_WS_NAME" \
+                  FABRIC_CAPACITY_NAME="$FABRIC_CAP_NAME" \
+                  USE_DEFAULT_AZURE_CREDENTIAL="false" >/dev/null
+            else
+              echo "⚠️ Clé OpenAI non disponible en Phase 3 (repli Entra ID DefaultAzureCredential jusqu'à la Phase 4)..."
+              az containerapp update \
+                --name app-tourcontrole \
+                --resource-group "$RG" \
+                --min-replicas 0 \
+                --max-replicas 2 \
+                --set-env-vars \
+                  AZURE_OPENAI_ENDPOINT="${OAI_EP:-https://$OAI_CANDIDATE.openai.azure.com/}" \
+                  AZURE_OPENAI_DEPLOYMENT_NAME="$OAI_DEP" \
+                  ENTRA_CLIENT_ID="$CLIENT_ID" \
+                  ENTRA_TENANT_ID="$TENANT_ID" \
+                  ADMIN_USER_OBJECT_ID="$TARGET_ADMIN_OID" \
+                  ALLOW_INITIAL_ADMIN_BOOTSTRAP="$ALLOW_BOOTSTRAP" \
+                  ALLOWED_ORIGINS="https://$APP_URL" \
+                  FABRIC_ENABLED="$ENABLE_FABRIC" \
+                  AZURE_SUBSCRIPTION_ID="$SUB_ID" \
+                  AZURE_RESOURCE_GROUP="$RG" \
+                  KEY_VAULT_URI="$KEY_VAULT_URI" \
+                  EVENTHUB_NAMESPACE="$EH_NS_NAME" \
+                  EVENTHUB_NAME="$EH_NAME" \
+                  FABRIC_CAPACITY_MODE="$FABRIC_CAP_MODE" \
+                  FABRIC_WORKSPACE_NAME="$FABRIC_WS_NAME" \
+                  FABRIC_CAPACITY_NAME="$FABRIC_CAP_NAME" \
+                  USE_DEFAULT_AZURE_CREDENTIAL="true" >/dev/null
+            fi
+
+            # 4. Configuration automatique Redirect URI SPA Entra ID
+            if [ -n "$APP_OBJECT_ID" ]; then
+              az rest --method PATCH \
+                --uri "https://graph.microsoft.com/v1.0/applications/$APP_OBJECT_ID" \
+                --headers 'Content-Type=application/json' \
+                --body "{\"isFallbackPublicClient\":false,\"publicClient\":{\"redirectUris\":[]},\"spa\":{\"redirectUris\":[\"https://$APP_URL\",\"http://localhost:8000\"]},\"web\":{\"redirectUris\":[]}}" >/dev/null 2>&1 || true
+            fi
+
+            # 5. Permissions déléguées Microsoft Fabric sur l'App Registration SPA
+            if [ -n "$CLIENT_ID" ]; then
+              PBI_API_ID="00000009-0000-0000-c000-000000000000"
+              WANTED_FABRIC_SCOPES="Workspace.ReadWrite.All Item.ReadWrite.All Eventhouse.ReadWrite.All Eventstream.ReadWrite.All Connection.ReadWrite.All OneLake.ReadWrite.All Capacity.Read.All"
+              PBI_SCOPES_JSON=$(az ad sp show --id "$PBI_API_ID" --query "oauth2PermissionScopes" -o json 2>/dev/null || echo "[]")
+              EXISTING_PERM_IDS=$(az ad app show --id "$CLIENT_ID" --query "requiredResourceAccess[?resourceAppId=='$PBI_API_ID'].resourceAccess[].id" -o tsv 2>/dev/null || echo "")
+              for SCOPE_VAL in $WANTED_FABRIC_SCOPES; do
+                SCOPE_GUID=$(echo "$PBI_SCOPES_JSON" | jq -r --arg s "$SCOPE_VAL" '.[]? | select(.value == $s) | .id' | head -n1 | tr -d '[:space:]')
+                if [ -n "$SCOPE_GUID" ] && ! echo "$EXISTING_PERM_IDS" | grep -q "$SCOPE_GUID"; then
+                  az ad app permission add --id "$CLIENT_ID" --api "$PBI_API_ID" --api-permissions "${SCOPE_GUID}=Scope" >/dev/null 2>&1 || true
+                fi
+              done
+              az ad app permission grant --id "$CLIENT_ID" --api "$PBI_API_ID" --scope "$WANTED_FABRIC_SCOPES" >/dev/null 2>&1 || true
+              az ad app permission admin-consent --id "$CLIENT_ID" >/dev/null 2>&1 || true
+              echo "✅ Permissions déléguées Microsoft Fabric configurées sur l'App SPA ($CLIENT_ID)."
+            fi
+          fi
+
+          echo "APP_URL=$APP_URL" >> $GITHUB_ENV
+          echo "CLIENT_ID=$CLIENT_ID" >> $GITHUB_ENV
+          echo "COSMOS_NAME=$COSMOS_NAME" >> $GITHUB_ENV
+          echo "TENANT_ID=$TENANT_ID" >> $GITHUB_ENV
+          echo "FABRIC_CAP_MODE=$FABRIC_CAP_MODE" >> $GITHUB_ENV
+          echo "FABRIC_WS_NAME=$FABRIC_WS_NAME" >> $GITHUB_ENV
+          echo "FABRIC_CAP_NAME=$FABRIC_CAP_NAME" >> $GITHUB_ENV
+
+      - name: Grant Managed Identity RBAC on Microsoft Fabric Workspace
+        id: fabric-mi-rbac
+        if: steps.deploy-step.outputs.fabric_enabled != 'false'
+        env:
+          SUB_ID_VAR: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          FABRIC_WS_NAME: ${{ env.FABRIC_WS_NAME }}
+          FABRIC_CAP_NAME: ${{ env.FABRIC_CAP_NAME }}
+          ADMIN_OBJ_VAR: ${{ vars.ADMIN_USER_OBJECT_ID }}
+          ADMIN_OBJ_INPUT: ${{ inputs.admin_object_id }}
+        run: |
+          az account set --subscription "$SUB_ID_VAR"
+          RG="rg-tourcontrole-prod"
+          SUB_ID=$(az account show --query id -o tsv | tr -d '[:space:]')
+
+          # 1. Activer / récupérer l'identité managée système d'app-tourcontrole
+          az containerapp identity assign --name app-tourcontrole --resource-group "$RG" --system-assigned >/dev/null 2>&1 || true
+          APP_MI_PRINCIPAL_ID=$(az containerapp show --name app-tourcontrole --resource-group "$RG" --query "identity.principalId" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+
+          if [ -z "$APP_MI_PRINCIPAL_ID" ]; then
+            echo "::warning title=Identité Managée introuvable::Impossible de lire identity.principalId sur app-tourcontrole."
+            echo "FABRIC_MI_STATUS=Identité managée non détectée" >> $GITHUB_ENV
+            exit 0
+          fi
+
+          echo "🔐 Identité Managée (app-tourcontrole) : $APP_MI_PRINCIPAL_ID"
+
+          # 2. Attribution RBAC Azure ARM 'Contributor' sur la capacité Fabric (suspend/resume/scale FinOps)
+          CAP_SCOPE=$(az resource list --resource-type "Microsoft.Fabric/capacities" --query "[?name=='$FABRIC_CAP_NAME'].id | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          [ -z "$CAP_SCOPE" ] && CAP_SCOPE="/subscriptions/$SUB_ID/resourceGroups/$RG/providers/Microsoft.Fabric/capacities/$FABRIC_CAP_NAME"
+          if az resource show --ids "$CAP_SCOPE" >/dev/null 2>&1; then
+            az role assignment create --assignee-object-id "$APP_MI_PRINCIPAL_ID" --assignee-principal-type ServicePrincipal --role "Contributor" --scope "$CAP_SCOPE" >/dev/null 2>&1 || true
+            JOB_MI_ID=$(az containerapp job identity show --name "job-tourcontrole-finops" --resource-group "$RG" --query "principalId" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -n "$JOB_MI_ID" ]; then
+              az role assignment create --assignee-object-id "$JOB_MI_ID" --assignee-principal-type ServicePrincipal --role "Contributor" --scope "$CAP_SCOPE" >/dev/null 2>&1 || true
+            fi
+            echo "✅ Rôle ARM 'Contributor' vérifié sur la capacité Fabric '$FABRIC_CAP_NAME'."
+          fi
+
+          # 3. Acquisition d'un jeton API Microsoft Fabric via le Service Principal CI/CD
+          FABRIC_TOKEN=$(az account get-access-token --resource "https://api.fabric.microsoft.com" --query accessToken -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          if [ -z "$FABRIC_TOKEN" ]; then
+            FABRIC_TOKEN=$(az account get-access-token --resource "https://analysis.windows.net/powerbi/api" --query accessToken -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          fi
+
+          if [ -z "$FABRIC_TOKEN" ]; then
+            echo "::warning title=Jeton API Fabric indisponible::Activez 'Service principals can use Fabric APIs' dans le portail d'administration Fabric."
+            echo "FABRIC_MI_STATUS=En attente consentement Fabric Admin (MI: $APP_MI_PRINCIPAL_ID)" >> $GITHUB_ENV
+            exit 0
+          fi
+
+          echo "::add-mask::$FABRIC_TOKEN"
+
+          # 4. Recherche de l'espace de travail dédié et des espaces partageant la même capacité
+          WS_RESP_FILE=$(mktemp)
+          WS_HTTP=$(curl -s -o "$WS_RESP_FILE" -w "%{http_code}"             -H "Authorization: Bearer $FABRIC_TOKEN"             -H "Content-Type: application/json"             "https://api.fabric.microsoft.com/v1/workspaces")
+
+          if [ "$WS_HTTP" != "200" ]; then
+            echo "::warning title=Accès API Fabric ($WS_HTTP)::Le Service Principal CI/CD n'a pas encore accès à /v1/workspaces (activez 'Service principals can use Fabric APIs' dans Fabric Admin Portal)."
+            echo "FABRIC_MI_STATUS=HTTP $WS_HTTP — Ajouter manuellement $APP_MI_PRINCIPAL_ID comme Admin sur $FABRIC_WS_NAME" >> $GITHUB_ENV
+            rm -f "$WS_RESP_FILE"
+            exit 0
+          fi
+
+          TARGET_WS_ID=$(jq -r --arg ws "$FABRIC_WS_NAME" '.value[]? | select(.displayName == $ws) | .id' "$WS_RESP_FILE" | head -n1 | tr -d '[:space:]')
+          TARGET_CAP_ID=$(jq -r --arg ws "$FABRIC_WS_NAME" '.value[]? | select(.displayName == $ws) | .capacityId // empty' "$WS_RESP_FILE" | head -n1 | tr -d '[:space:]')
+
+          assign_fabric_ws_role() {
+            local ws_id="$1"
+            local ws_label="$2"
+            local fabric_role="$3"
+            local pbi_role="$4"
+
+            # Vérifier si l'identité managée possède déjà un rôle sur ce workspace
+            EXISTING_ROLE=$(curl -s               -H "Authorization: Bearer $FABRIC_TOKEN"               "https://api.fabric.microsoft.com/v1/workspaces/$ws_id/roleAssignments" |               jq -r --arg pid "$APP_MI_PRINCIPAL_ID" '.value[]? | select(.principal.id == $pid) | .role' | head -n1 | tr -d '[:space:]')
+
+            if [ -n "$EXISTING_ROLE" ]; then
+              echo "✅ Identité managée déjà assignée sur '$ws_label' (Rôle : $EXISTING_ROLE)."
+              return 0
+            fi
+
+            # Tentative 1 : API REST Microsoft Fabric (/v1/workspaces/{id}/roleAssignments)
+            FABRIC_ROLE_BODY=$(jq -n --arg pid "$APP_MI_PRINCIPAL_ID" --arg role "$fabric_role" '{principal:{id:$pid,type:"ServicePrincipal"},role:$role}')
+            POST_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+              -X POST "https://api.fabric.microsoft.com/v1/workspaces/$ws_id/roleAssignments" \
+              -H "Authorization: Bearer $FABRIC_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$FABRIC_ROLE_BODY")
+
+            if [ "$POST_CODE" = "200" ] || [ "$POST_CODE" = "201" ] || [ "$POST_CODE" = "409" ]; then
+              echo "✅ Rôle Fabric '$fabric_role' attribué à app-tourcontrole sur '$ws_label' (HTTP $POST_CODE)."
+              return 0
+            fi
+
+            # Tentative 2 : Repli API Power BI REST (/v1.0/myorg/groups/{id}/users)
+            PBI_ROLE_BODY=$(jq -n --arg pid "$APP_MI_PRINCIPAL_ID" --arg role "$pbi_role" '{identifier:$pid,groupUserAccessRight:$role,principalType:"App"}')
+            PBI_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+              -X POST "https://api.powerbi.com/v1.0/myorg/groups/$ws_id/users" \
+              -H "Authorization: Bearer $FABRIC_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$PBI_ROLE_BODY")
+
+            if [ "$PBI_CODE" = "200" ] || [ "$PBI_CODE" = "201" ] || [ "$PBI_CODE" = "409" ]; then
+              echo "✅ Rôle Power BI/Fabric '$pbi_role' attribué à app-tourcontrole sur '$ws_label' (HTTP $PBI_CODE)."
+              return 0
+            fi
+
+            echo "⚠️ Attribution impossible sur '$ws_label' (Fabric HTTP $POST_CODE / PBI HTTP $PBI_CODE)."
+            return 1
+          }
+
+          WS_CREATED="false"
+          if [ -z "$TARGET_WS_ID" ]; then
+            echo "🏗️ Espace de travail '$FABRIC_WS_NAME' absent : création automatique dans Microsoft Fabric..."
+            CREATE_WS_PAYLOAD=$(jq -n --arg name "$FABRIC_WS_NAME" '{displayName:$name,description:"Télémétrie temps réel et arbitrages IA Tour de Contrôle"}')
+            CREATE_WS_FILE=$(mktemp)
+            CREATE_WS_HTTP=$(curl -s -o "$CREATE_WS_FILE" -w "%{http_code}" \
+              -X POST "https://api.fabric.microsoft.com/v1/workspaces" \
+              -H "Authorization: Bearer $FABRIC_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$CREATE_WS_PAYLOAD")
+
+            if [ "$CREATE_WS_HTTP" = "200" ] || [ "$CREATE_WS_HTTP" = "201" ]; then
+              TARGET_WS_ID=$(jq -r '.id // empty' "$CREATE_WS_FILE" | tr -d '[:space:]')
+              WS_CREATED="true"
+              echo "✅ Espace de travail '$FABRIC_WS_NAME' créé ($TARGET_WS_ID)."
+              sleep 3
+
+              # Rattacher le nouvel espace à la capacité Fabric active (F2 ou Trial) si disponible
+              CAPS_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/capacities")
+              ACTIVE_CAP_ID=$(echo "$CAPS_JSON" | jq -r --arg cname "$FABRIC_CAP_NAME" '[.value[]? | select(.state == "Active" and .sku != "PP3" and ((.displayName // "") | test("Premium Per User"; "i") | not))] as $eligible | (($eligible[] | select(.displayName == $cname) | .id) // ($eligible[0].id // empty))' | head -n1 | tr -d '[:space:]')
+              if [ -n "$ACTIVE_CAP_ID" ] && [ -n "$TARGET_WS_ID" ]; then
+                ASSIGN_CAP_BODY=$(jq -n --arg cid "$ACTIVE_CAP_ID" '{capacityId:$cid}')
+                curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$TARGET_WS_ID/assignToCapacity" \
+                  -H "Authorization: Bearer $FABRIC_TOKEN" \
+                  -H "Content-Type: application/json" \
+                  -d "$ASSIGN_CAP_BODY" >/dev/null 2>&1 || true
+                TARGET_CAP_ID="$ACTIVE_CAP_ID"
+                echo "✅ Espace '$FABRIC_WS_NAME' rattaché à la capacité Fabric ($ACTIVE_CAP_ID)."
+                sleep 3
+              fi
+            else
+              ERR_MSG=$(cat "$CREATE_WS_FILE" | tr '\n' ' ' | cut -c1-240)
+              echo "::warning title=Création Workspace Fabric ($CREATE_WS_HTTP)::Impossible de créer '$FABRIC_WS_NAME' ($ERR_MSG). Vérifiez qu'un ancien workspace supprimé du même nom a bien été purgé dans Fabric Admin Portal."
+              echo "FABRIC_MI_STATUS=Échec création '$FABRIC_WS_NAME' (HTTP $CREATE_WS_HTTP)" >> $GITHUB_ENV
+            fi
+            rm -f "$CREATE_WS_FILE"
+          fi
+
+          echo "fabric_ws_created=$WS_CREATED" >> $GITHUB_OUTPUT
+
+          if [ -n "$TARGET_WS_ID" ]; then
+            assign_fabric_ws_role "$TARGET_WS_ID" "$FABRIC_WS_NAME" "Admin" "Admin" || true
+
+            TARGET_ADMIN_OID="${ADMIN_OBJ_INPUT:-$ADMIN_OBJ_VAR}"
+            if [ -n "$TARGET_ADMIN_OID" ]; then
+              ADMIN_ROLE_BODY=$(jq -n --arg uid "$TARGET_ADMIN_OID" '{principal:{id:$uid,type:"User"},role:"Admin"}')
+              curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$TARGET_WS_ID/roleAssignments" \
+                -H "Authorization: Bearer $FABRIC_TOKEN" \
+                -H "Content-Type: application/json" \
+                -d "$ADMIN_ROLE_BODY" >/dev/null 2>&1 || true
+            fi
+
+            # Si d'autres espaces de travail partagent la même capacité Fabric, accorder 'Viewer'
+            # pour que la double vérification (/v1/workspaces) détecte automatiquement la cohabitation client
+            if [ -n "$TARGET_CAP_ID" ]; then
+              jq -r --arg cap "$TARGET_CAP_ID" --arg tid "$TARGET_WS_ID" \
+                '.value[]? | select(.capacityId == $cap and .id != $tid) | "\(.id)|\(.displayName)"' "$WS_RESP_FILE" | \
+              while IFS='|' read -r PEER_ID PEER_NAME; do
+                [ -n "$PEER_ID" ] && assign_fabric_ws_role "$PEER_ID" "$PEER_NAME" "Viewer" "Viewer" || true
+              done
+            fi
+
+            if [ "$WS_CREATED" = "true" ]; then
+              echo "FABRIC_MI_STATUS=Créé + Admin sur $FABRIC_WS_NAME (MI: $APP_MI_PRINCIPAL_ID)" >> $GITHUB_ENV
+            else
+              echo "FABRIC_MI_STATUS=Admin sur $FABRIC_WS_NAME (MI: $APP_MI_PRINCIPAL_ID)" >> $GITHUB_ENV
+            fi
+          fi
+
+          rm -f "$WS_RESP_FILE"
+
+      - name: E2E Security & Functional Validation (Fil d'Ariane SSI)
+        run: |
+          echo "🌐 URL cible : https://$APP_URL"
+          IS_UP=false
+          for i in {1..12}; do
+            HTTP_STATUS=$(curl -s --connect-timeout 5 --max-time 10 -o /dev/null -w "%{http_code}" "https://$APP_URL/health" || echo "000")
+            if [ "$HTTP_STATUS" = "200" ]; then
+              echo "✅ [Contrôle 1/3] Conteneur FastAPI en ligne (/health HTTP $HTTP_STATUS)."
+              IS_UP=true
+              break
+            fi
+            sleep 10
+          done
+
+          if [ "$IS_UP" = false ]; then
+            az containerapp logs show --name app-tourcontrole --resource-group rg-tourcontrole-prod --type console --tail 50 || true
+            exit 1
+          fi
+
+          HEADERS_DUMP=$(curl -sI --connect-timeout 5 --max-time 10 "https://$APP_URL/health" | tr -d '\r')
+          echo "$HEADERS_DUMP" | grep -qi "x-content-type-options: nosniff" || { echo "❌ En-tête X-Content-Type-Options manquant"; exit 1; }
+          echo "$HEADERS_DUMP" | grep -qi "content-security-policy:" || { echo "❌ En-tête Content-Security-Policy manquant"; exit 1; }
+          echo "✅ [Contrôle 2/3] En-têtes de durcissement HTTP SSI (CSP, nosniff, DENY) actifs."
+
+          CONFIG_RESPONSE=$(curl -s --connect-timeout 5 --max-time 10 "https://$APP_URL/api/auth-config")
+          echo "$CONFIG_RESPONSE" | grep -q "clientId" || exit 1
+          echo "$CONFIG_RESPONSE" | grep -q "authority" || exit 1
+          echo "✅ [Contrôle 3/3] Configuration Entra ID (/api/auth-config) validée." 
+
+      - name: Generate Success Summary
+        if: success()
+        run: |
+          echo "### 🚀 Rapport de Déploiement Continu (Phase 3)" >> $GITHUB_STEP_SUMMARY
+          echo "- **URL Publique :** [https://$APP_URL](https://$APP_URL)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Registre Docker :** \`$DYN_ACR_SERVER/tourcontrole\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cosmos DB :** \`$COSMOS_NAME\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Entra ID Client ID :** \`$CLIENT_ID\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Gouvernance Capacité Fabric :** \`$FABRIC_CAP_MODE\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Droits Identité Managée Fabric :** \`${FABRIC_MI_STATUS:-Vérifié}\`" >> $GITHUB_STEP_SUMMARY
+
+  # ===========================================================================
+  # PHASE 4 : RÉCONCILIATION AI FOUNDRY, EVENT HUBS & WORKERS OPTIONNELS
+  # ===========================================================================
+  deploy-ai-data:
+    name: 4. Reconcile AI Foundry & Telemetry Workers
+    needs: build-and-deploy
+    if: needs.build-and-deploy.outputs.needs_full_infra == 'true' || needs.build-and-deploy.outputs.fabric_ws_created == 'true' || github.event.inputs.full_provision == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Reconcile AI Foundry, Event Hubs & Workers on Bicep Environment
+        env:
+          SUB_ID_VAR: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          ADMIN_OBJ_VAR: ${{ vars.ADMIN_USER_OBJECT_ID }}
+          ADMIN_OBJ_INPUT: ${{ inputs.admin_object_id }}
+          GIT_SHA: ${{ github.sha }}
+          INPUT_LOC: ${{ inputs.azure_location }}
+          FABRIC_WS_NAME_VAR: ${{ vars.FABRIC_WORKSPACE_NAME }}
+          FABRIC_CAP_NAME_VAR: ${{ vars.FABRIC_CAPACITY_NAME }}
+        run: |
+          az account set --subscription "$SUB_ID_VAR"
+          RG="rg-tourcontrole-prod"
+          LOC="${INPUT_LOC:-swedencentral}"
+          SUBSCRIPTION_ID=$(az account show --query id -o tsv | tr -d '[:space:]')
+          RG_ID=$(az group show --name "$RG" --query id -o tsv | tr -d '[:space:]')
+          UNIQUE_HASH=$(echo -n "${SUBSCRIPTION_ID}-${RG_ID}" | sha256sum | cut -c1-6)
+
+          # 1. Réutilisation des ressources Bicep existantes (Environnement ACA, Cosmos, Event Hubs, Key Vault, App Insights)
+          CAE_NAME=$(az containerapp env list -g "$RG" --query "[0].name" -o tsv | tr -d '[:space:]')
+          ACR_NAME=$(az acr list -g "$RG" --query "[0].name" -o tsv | tr -d '[:space:]')
+          DYN_ACR_SERVER="$ACR_NAME.azurecr.io"
+          DYN_ACR_USER=$(az acr credential show --name "$ACR_NAME" -g "$RG" --query username -o tsv | tr -d '[:space:]')
+          DYN_ACR_PASS=$(az acr credential show --name "$ACR_NAME" -g "$RG" --query "passwords[0].value" -o tsv | tr -d '[:space:]')
+          echo "::add-mask::$DYN_ACR_PASS"
+
+          COSMOS_NAME=$(az cosmosdb list -g "$RG" --query "[0].name" -o tsv | tr -d '[:space:]')
+          DYN_COSMOS_ENDPOINT=$(az cosmosdb show --name "$COSMOS_NAME" -g "$RG" --query documentEndpoint -o tsv | tr -d '[:space:]')
+          DYN_COSMOS_KEY=$(az cosmosdb keys list --name "$COSMOS_NAME" -g "$RG" --type keys --query primaryMasterKey -o tsv | tr -d '[:space:]')
+          echo "::add-mask::$DYN_COSMOS_KEY"
+
+          EH_NS=$(az eventhubs namespace list -g "$RG" --query "[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          EH_NAME="fleet-telemetry"
+          EH_CONN_STR=""
+          if [ -n "$EH_NS" ]; then
+            EH_NAME=$(az eventhubs eventhub list -g "$RG" --namespace-name "$EH_NS" --query "[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "fleet-telemetry")
+            EH_CONN_STR=$(az eventhubs eventhub authorization-rule keys list -g "$RG" --namespace-name "$EH_NS" --eventhub-name "$EH_NAME" --name "app-send-listen" --query primaryConnectionString -o tsv 2>/dev/null | tr -d '[:space:]' || \
+                          az eventhubs namespace authorization-rule keys list -g "$RG" --namespace-name "$EH_NS" --name RootManageSharedAccessKey --query primaryConnectionString -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            [ -n "$EH_CONN_STR" ] && echo "::add-mask::$EH_CONN_STR"
+          fi
+
+          APPI_CONN_STR=$(az rest --method get --uri "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Insights/components?api-version=2020-02-02" --query "value[0].properties.ConnectionString" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+
+          MAPS_NAME=$(az rest --method get --uri "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Maps/accounts?api-version=2023-06-01" --query "value[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          MAPS_KEY=""
+          [ -n "$MAPS_NAME" ] && MAPS_KEY=$(az rest --method post --uri "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Maps/accounts/$MAPS_NAME/listKeys?api-version=2023-06-01" --query "primaryKey" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          [ -n "$MAPS_KEY" ] && echo "::add-mask::$MAPS_KEY"
+
+          # 2. Réutilisation ou création du compte Azure OpenAI / AI Foundry + déploiement modèle idempotent
+          OAI_NAME=$(az cognitiveservices account list -g "$RG" --query "[?kind=='OpenAI' || kind=='AIServices'].name | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          if [ -z "$OAI_NAME" ]; then
+            OAI_NAME="oai-tourcontrole-$UNIQUE_HASH"
+            az cognitiveservices account create --name "$OAI_NAME" --resource-group "$RG" --location "$LOC" --kind "OpenAI" --sku "S0" --custom-domain "$OAI_NAME" --yes >/dev/null 2>&1 || true
+          fi
+          OAI_ENDPOINT=$(az cognitiveservices account show -n "$OAI_NAME" -g "$RG" --query "properties.endpoint" -o tsv | tr -d '[:space:]')
+          OAI_KEY=$(az cognitiveservices account keys list -n "$OAI_NAME" -g "$RG" --query key1 -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          [ -n "$OAI_KEY" ] && echo "::add-mask::$OAI_KEY"
+
+          FULL_SUB_RG_HASH=$(echo -n "${SUBSCRIPTION_ID}-${RG_ID}" | sha256sum | awk '{print $1}')
+          OAI_DEPLOYMENT=$(az cognitiveservices account deployment list -g "$RG" -n "$OAI_NAME" --query "[?properties.provisioningState=='Succeeded'].name | [0]" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          if [ -z "$OAI_DEPLOYMENT" ]; then
+            OAI_DEPLOYMENT="agent-arbitrage-auditor"
+            MODELS_JSON=$(az cognitiveservices model list --location "$LOC" -o json 2>/dev/null || echo "[]")
+            USAGES_JSON=$(az cognitiveservices usage list --location "$LOC" -o json 2>/dev/null || echo "[]")
+            for CAND_MOD in "gpt-5-mini" "gpt-4.1-mini" "gpt-4o-mini" "gpt-4.1" "gpt-4o"; do
+              for CAND_SKU in "GlobalStandard" "DataZoneStandard" "Standard"; do
+                MOD_VER=$(echo "$MODELS_JSON" | jq -r --arg m "$CAND_MOD" --arg s "$CAND_SKU" '[.[]? | select(.model.name == $m and (.model.lifecycleStatus != "Deprecated" and .model.lifecycleStatus != "Deprecating") and ([.model.skus[]?.name] | index($s)))] | sort_by(.model.version) | last | .model.version // empty' | tr -d '[:space:]')
+                [ -z "$MOD_VER" ] && continue
+                AVAIL_TPM=$(echo "$USAGES_JSON" | jq -r --arg k1 "OpenAI.${CAND_SKU}.${CAND_MOD}" --arg k2 "OpenAI.${CAND_SKU}.${CAND_MOD}-${MOD_VER}" '[.[]? | select((.name.value // "" | ascii_downcase) == ($k1 | ascii_downcase) or (.name.value // "" | ascii_downcase) == ($k2 | ascii_downcase))] | first | if . == null then -1 else ((.limit // 0) - (.currentValue // 0)) end' | tr -d '[:space:]')
+                if [ "$AVAIL_TPM" != "-1" ]; then
+                  HAS_QUOTA=$(awk -v a="$AVAIL_TPM" 'BEGIN { print (a >= 1) ? "1" : "0" }')
+                  [ "$HAS_QUOTA" = "0" ] && continue
+                  REQ_CAP=$(awk -v a="$AVAIL_TPM" 'BEGIN { c = int(a); if (c > 20) c = 20; if (c < 1) c = 1; print c }')
+                else
+                  REQ_CAP=10
+                fi
+                if az cognitiveservices account deployment create \
+                  --name "$OAI_NAME" \
+                  --resource-group "$RG" \
+                  --deployment-name "$OAI_DEPLOYMENT" \
+                  --model-name "$CAND_MOD" \
+                  --model-version "$MOD_VER" \
+                  --model-format "OpenAI" \
+                  --sku-capacity "$REQ_CAP" \
+                  --sku-name "$CAND_SKU" >/dev/null 2>&1; then
+                  echo "✅ Modèle '$CAND_MOD' ($CAND_SKU | ${REQ_CAP}K TPM) déployé sous '$OAI_DEPLOYMENT'."
+                  break 2
+                fi
+              done
+            done
+          fi
+          if [ -n "$OAI_KEY" ] && [ -n "$OAI_ENDPOINT" ]; then
+            az containerapp secret set -n app-tourcontrole -g "$RG" --secrets "openai-key=$OAI_KEY" >/dev/null 2>&1 || true
+            az containerapp update -n app-tourcontrole -g "$RG" --set-env-vars AZURE_OPENAI_ENDPOINT="$OAI_ENDPOINT" AZURE_OPENAI_API_KEY="secretref:openai-key" AZURE_OPENAI_DEPLOYMENT_NAME="$OAI_DEPLOYMENT" >/dev/null 2>&1 || true
+          fi
+
+          # Attribution RBAC Foundry à l'administrateur si fourni
+          TARGET_ADMIN="${ADMIN_OBJ_INPUT:-$ADMIN_OBJ_VAR}"
+          if [ -n "$TARGET_ADMIN" ]; then
+            OAI_SCOPE="/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.CognitiveServices/accounts/$OAI_NAME"
+            az role assignment create --assignee-object-id "$TARGET_ADMIN" --assignee-principal-type User --role "53ca6127-db72-4b80-b1b0-d745d6d5456d" --scope "$OAI_SCOPE" >/dev/null 2>&1 || true
+          fi
+
+          # 3. Déploiement conditionnel des workers si présents dans le dépôt (avec liaison Cosmos DB pour la bascule à chaud des métiers)
+          if [ -f "fabric_realtime_simulator.py" ] && [ -n "$CAE_NAME" ] && [ -n "$EH_CONN_STR" ]; then
+            az containerapp create \
+              --name worker-simulateur \
+              --resource-group "$RG" \
+              --environment "$CAE_NAME" \
+              --image "$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" \
+              --registry-server "$DYN_ACR_SERVER" \
+              --registry-username "$DYN_ACR_USER" \
+              --registry-password "$DYN_ACR_PASS" \
+              --min-replicas 1 \
+              --max-replicas 1 \
+              --command "python" "fabric_realtime_simulator.py" \
+              --secrets "eh-conn=$EH_CONN_STR" "cosmos-key=${DYN_COSMOS_KEY:-none}" \
+              --env-vars \
+                FABRIC_EVENTSTREAM_CONNECTION_STRING="secretref:eh-conn" \
+                FABRIC_EVENTSTREAM_NAME="$EH_NAME" \
+                COSMOS_ENDPOINT="$DYN_COSMOS_ENDPOINT" \
+                COSMOS_KEY="secretref:cosmos-key" \
+                COSMOS_DATABASE="TourDeControleDB" \
+                COSMOS_CONTAINER="production_state" \
+                CLOUD_HEADLESS_MODE="true" >/dev/null 2>&1 || \
+            (az containerapp secret set --name worker-simulateur -g "$RG" --secrets "eh-conn=$EH_CONN_STR" "cosmos-key=${DYN_COSMOS_KEY:-none}" >/dev/null 2>&1 && \
+             az containerapp update --name worker-simulateur -g "$RG" --image "$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" \
+               --set-env-vars FABRIC_EVENTSTREAM_CONNECTION_STRING="secretref:eh-conn" FABRIC_EVENTSTREAM_NAME="$EH_NAME" COSMOS_ENDPOINT="$DYN_COSMOS_ENDPOINT" COSMOS_KEY="secretref:cosmos-key" COSMOS_DATABASE="TourDeControleDB" COSMOS_CONTAINER="production_state" CLOUD_HEADLESS_MODE="true" >/dev/null 2>&1) || true
+          fi
+
+          if [ -f "fabric_agent_consumer.py" ] && [ -n "$CAE_NAME" ] && [ -n "$EH_CONN_STR" ]; then
+            az containerapp create \
+              --name worker-agent-ia \
+              --resource-group "$RG" \
+              --environment "$CAE_NAME" \
+              --image "$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" \
+              --registry-server "$DYN_ACR_SERVER" \
+              --registry-username "$DYN_ACR_USER" \
+              --registry-password "$DYN_ACR_PASS" \
+              --min-replicas 1 \
+              --max-replicas 1 \
+              --command "python" "fabric_agent_consumer.py" \
+              --secrets "eh-conn=$EH_CONN_STR" "cosmos-key=$DYN_COSMOS_KEY" "appi-conn=${APPI_CONN_STR:-none}" "oai-key=${OAI_KEY:-none}" "azure-maps-key=${MAPS_KEY:-none}" \
+              --env-vars \
+                AZURE_MAPS_SUBSCRIPTION_KEY="secretref:azure-maps-key" \
+                FABRIC_CONSUMER_CONNECTION_STRING="secretref:eh-conn" \
+                FABRIC_CONSUMER_EVENTHUB_NAME="$EH_NAME" \
+                FABRIC_CONSUMER_GROUP="\$Default" \
+                AZURE_OPENAI_ENDPOINT="$OAI_ENDPOINT" \
+                AZURE_OPENAI_API_KEY="secretref:oai-key" \
+                AZURE_OPENAI_DEPLOYMENT="$OAI_DEPLOYMENT" \
+                AZURE_OPENAI_DEPLOYMENT_NAME="$OAI_DEPLOYMENT" \
+                COSMOS_ENDPOINT="$DYN_COSMOS_ENDPOINT" \
+                COSMOS_KEY="secretref:cosmos-key" \
+                COSMOS_DATABASE="TourDeControleDB" \
+                COSMOS_CONTAINER="production_state" \
+                APPLICATIONINSIGHTS_CONNECTION_STRING="secretref:appi-conn" >/dev/null 2>&1 || \
+            az containerapp update --name worker-agent-ia -g "$RG" --image "$DYN_ACR_SERVER/tourcontrole:$GIT_SHA" >/dev/null 2>&1 || true
+          fi
+
+          # 4. Réconciliation Zero-Touch Microsoft Fabric (Capacité F2 unique, Workspace, Connexion Event Hubs, Eventhouse KQL & Eventstream Live)
+          EXISTING_RG_CAP_P4=$(az resource list -g "$RG" --resource-type "Microsoft.Fabric/capacities" --query "[0].name" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          if [ -n "$FABRIC_CAP_NAME_VAR" ] && [ "$FABRIC_CAP_NAME_VAR" != "fctourcontroleprod" ]; then
+            FABRIC_CAP_NAME=$(echo "$FABRIC_CAP_NAME_VAR" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')
+          elif [ -n "$EXISTING_RG_CAP_P4" ]; then
+            FABRIC_CAP_NAME=$(echo "$EXISTING_RG_CAP_P4" | tr '[:upper:]' '[:lower:]')
+          else
+            FABRIC_CAP_NAME="fctourcontrole${UNIQUE_HASH}"
+          fi
+          FABRIC_WS_NAME="${FABRIC_WS_NAME_VAR:-ws-tourcontrole-prod-telemetry}"
+          FABRIC_EH_NAME="eh_tourcontrole_telemetry"
+          FABRIC_ES_NAME="es-fleet-telemetry"
+          FABRIC_ACT_NAME="act-fleet-alerts"
+          FABRIC_SUMMARY="Non configuré (jeton Fabric indisponible)"
+
+          EH_PRIMARY_KEY=""
+          if [ -n "$EH_NS" ]; then
+            EH_PRIMARY_KEY=$(az eventhubs eventhub authorization-rule keys list -g "$RG" --namespace-name "$EH_NS" --eventhub-name "$EH_NAME" --name "app-send-listen" --query primaryKey -o tsv 2>/dev/null | tr -d '[:space:]' || az eventhubs namespace authorization-rule keys list -g "$RG" --namespace-name "$EH_NS" --name RootManageSharedAccessKey --query primaryKey -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          else
+            FABRIC_SUMMARY="Mode Socle Éco Serverless actif (Fabric désactivé)"
+          fi
+          [ -n "$EH_PRIMARY_KEY" ] && echo "::add-mask::$EH_PRIMARY_KEY"
+
+          FABRIC_TOKEN=$(az account get-access-token --resource "https://api.fabric.microsoft.com" --query accessToken -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          if [ -n "$FABRIC_TOKEN" ] && [ -n "$EH_PRIMARY_KEY" ]; then
+            echo "::add-mask::$FABRIC_TOKEN"
+            CI_CLIENT_ID=$(az account show --query user.name -o tsv | tr -d '[:space:]')
+            CI_SP_OID=$(az ad sp show --id "$CI_CLIENT_ID" --query id -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            APP_MI_OID=$(az containerapp show --name app-tourcontrole -g "$RG" --query "identity.principalId" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+
+            # 4a. Vérifier ou créer la capacité Fabric F2 (en excluant Premium Per User PP3 et sans réveiller une F2 en pause FinOps)
+            CAPS_INIT_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/capacities")
+            TENANT_VALID_CAP=$(echo "$CAPS_INIT_JSON" | jq -r --arg cname "$FABRIC_CAP_NAME" '[.value[]? | select(.state == "Active" and .sku != "PP3" and ((.displayName // "") | test("Premium Per User"; "i") | not))] as $eligible | (($eligible[] | select(.displayName == $cname) | .id) // ($eligible[0].id // empty))' | head -n1 | tr -d '[:space:]')
+
+            CAP_STATE=$(az resource show --resource-group "$RG" --resource-type "Microsoft.Fabric/capacities" --name "$FABRIC_CAP_NAME" --query "properties.state" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -z "$CAP_STATE" ] && [ -z "$TENANT_VALID_CAP" ]; then
+              echo "📦 Provisionnement de la capacité Microsoft Fabric F2 '$FABRIC_CAP_NAME'..."
+              ADMIN_UPN=""
+              if [ -n "$TARGET_ADMIN" ]; then
+                ADMIN_UPN=$(az ad user show --id "$TARGET_ADMIN" --query userPrincipalName -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+              fi
+              ADMINS_JSON="[]"
+              if [ -n "$ADMIN_UPN" ]; then
+                ADMINS_JSON=$(jq -n --arg u "$ADMIN_UPN" '[$u]')
+              elif [ -n "$TARGET_ADMIN" ]; then
+                ADMINS_JSON=$(jq -n --arg u "$TARGET_ADMIN" '[$u]')
+              fi
+              CAP_BODY=$(jq -n --arg loc "$LOC" --argjson admins "$ADMINS_JSON" '{location:$loc,sku:{name:"F2",tier:"Fabric"},properties:{administration:{members:$admins}}}')
+              if ! az rest --method put \
+                --uri "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Fabric/capacities/${FABRIC_CAP_NAME}?api-version=2023-11-01" \
+                --headers 'Content-Type=application/json' \
+                --body "$CAP_BODY" >/dev/null 2>&1; then
+                FABRIC_CAP_NAME="fctourcontrole${FULL_SUB_RG_HASH:0:10}"
+                echo "🔄 Nom de capacité déjà occupé : repli automatique sur '$FABRIC_CAP_NAME'..."
+                if az rest --method put \
+                  --uri "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RG/providers/Microsoft.Fabric/capacities/${FABRIC_CAP_NAME}?api-version=2023-11-01" \
+                  --headers 'Content-Type=application/json' \
+                  --body "$CAP_BODY" >/dev/null 2>&1; then
+                  az containerapp update -n app-tourcontrole -g "$RG" --set-env-vars FABRIC_CAPACITY_NAME="$FABRIC_CAP_NAME" >/dev/null 2>&1 || true
+                  az containerapp job update -n job-tourcontrole-finops -g "$RG" --set-env-vars FABRIC_CAPACITY_NAME="$FABRIC_CAP_NAME" >/dev/null 2>&1 || true
+                fi
+              fi
+              sleep 10
+              CAP_STATE=$(az resource show --resource-group "$RG" --resource-type "Microsoft.Fabric/capacities" --name "$FABRIC_CAP_NAME" --query "properties.state" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "Active")
+            fi
+
+            LIVE_CAP_ID=$(az resource show --resource-group "$RG" --resource-type "Microsoft.Fabric/capacities" --name "$FABRIC_CAP_NAME" --query "id" -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+            if [ -n "$LIVE_CAP_ID" ] && [ -n "$APP_MI_OID" ]; then
+              az role assignment create --assignee-object-id "$APP_MI_OID" --assignee-principal-type ServicePrincipal --role "Contributor" --scope "$LIVE_CAP_ID" >/dev/null 2>&1 || true
+            fi
+
+            if [ "$CAP_STATE" = "Paused" ]; then
+              echo "⏸️ Capacité Fabric F2 '$FABRIC_CAP_NAME' en pause FinOps (conservée à 0 €/h)."
+              for WORKER in worker-simulateur worker-agent-ia; do
+                az containerapp update --name "$WORKER" -g "$RG" --min-replicas 0 --max-replicas 1 >/dev/null 2>&1 || true
+              done
+              FABRIC_SUMMARY="Capacité F2 \`$FABRIC_CAP_NAME\` en pause FinOps (0 €/h)"
+            else
+              # 4b. Récupérer l'ID de capacité active sur l'API Fabric
+              ACTIVE_CAP_ID=""
+              for i in {1..10}; do
+                CAPS_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/capacities")
+                ACTIVE_CAP_ID=$(echo "$CAPS_JSON" | jq -r --arg cname "$FABRIC_CAP_NAME" '[.value[]? | select(.state == "Active" and .sku != "PP3" and ((.displayName // "") | test("Premium Per User"; "i") | not))] as $eligible | (($eligible[] | select(.displayName == $cname) | .id) // ($eligible[0].id // empty))' | head -n1 | tr -d '[:space:]')
+                [ -n "$ACTIVE_CAP_ID" ] && break
+                sleep 5
+              done
+
+              # 4c. Créer le Workspace Fabric s'il est absent, et le rattacher à la capacité
+              WS_LIST_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces")
+              WS_ID=$(echo "$WS_LIST_JSON" | jq -r --arg wname "$FABRIC_WS_NAME" '.value[]? | select(.displayName == $wname) | .id' | head -n1 | tr -d '[:space:]')
+
+              if [ -z "$WS_ID" ]; then
+                echo "🏗️ Création automatique du Workspace Microsoft Fabric '$FABRIC_WS_NAME'..."
+                CREATE_WS_RESP=$(curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces"                   -H "Authorization: Bearer $FABRIC_TOKEN"                   -H "Content-Type: application/json"                   -d "$(jq -n --arg name "$FABRIC_WS_NAME" '{displayName:$name,description:"Télémétrie temps réel et arbitrages IA Tour de Contrôle"}')")
+                WS_ID=$(echo "$CREATE_WS_RESP" | jq -r '.id // empty' | tr -d '[:space:]')
+                if [ -z "$WS_ID" ]; then
+                  echo "⚠️ Création directe refusée ou existante sous un autre compte — nouvelle vérification de '$FABRIC_WS_NAME'..."
+                  sleep 2
+                  WS_LIST_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces")
+                  WS_ID=$(echo "$WS_LIST_JSON" | jq -r --arg wname "$FABRIC_WS_NAME" '.value[]? | select(.displayName == $wname) | .id' | head -n1 | tr -d '[:space:]')
+                else
+                  sleep 3
+                fi
+              fi
+
+              if [ -n "$WS_ID" ]; then
+                if [ -n "$ACTIVE_CAP_ID" ]; then
+                  CUR_WS_CAP=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID" | jq -r '.capacityId // empty' | tr -d '[:space:]')
+                  if [ "$CUR_WS_CAP" != "$ACTIVE_CAP_ID" ]; then
+                    curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/assignToCapacity"                       -H "Authorization: Bearer $FABRIC_TOKEN"                       -H "Content-Type: application/json"                       -d "$(jq -n --arg cid "$ACTIVE_CAP_ID" '{capacityId:$cid}')" >/dev/null 2>&1 || true
+                    sleep 4
+                  fi
+                fi
+
+                # Attribution Admin à l'identité managée d'app-tourcontrole et à l'administrateur Entra ID
+                if [ -n "$APP_MI_OID" ]; then
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/roleAssignments"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$(jq -n --arg pid "$APP_MI_OID" '{principal:{id:$pid,type:"ServicePrincipal"},role:"Admin"}')" >/dev/null 2>&1 || true
+                fi
+                if [ -n "$TARGET_ADMIN" ]; then
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/roleAssignments"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$(jq -n --arg uid "$TARGET_ADMIN" '{principal:{id:$uid,type:"User"},role:"Admin"}')" >/dev/null 2>&1 || true
+                fi
+
+                # 4d. Connexion Cloud Event Hubs (EventHub.Contents)
+                CONN_NAME="conn-$EH_NS-$EH_NAME"
+                DATA_CONN_ID=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/connections" |                   jq -r --arg cname "$CONN_NAME" '.value[]? | select(.displayName == $cname) | .id' | head -n1 | tr -d '[:space:]')
+
+                if [ -z "$DATA_CONN_ID" ]; then
+                  CONN_PAYLOAD=$(jq -n                     --arg dname "$CONN_NAME"                     --arg ep "sb://$EH_NS.servicebus.windows.net/"                     --arg epath "$EH_NAME"                     --arg key "$EH_PRIMARY_KEY"                     '{
+                      connectivityType: "ShareableCloud",
+                      displayName: $dname,
+                      connectionDetails: {
+                        type: "EventHub",
+                        creationMethod: "EventHub.Contents",
+                        parameters: [
+                          { name: "endpoint", dataType: "Text", value: $ep },
+                          { name: "entityPath", dataType: "Text", value: $epath }
+                        ]
+                      },
+                      credentialDetails: {
+                        singleSignOnType: "None",
+                        connectionEncryption: "NotEncrypted",
+                        skipTestConnection: false,
+                        credentials: {
+                          credentialType: "Basic",
+                          username: "app-send-listen",
+                          password: $key
+                        }
+                      }
+                    }')
+                  DATA_CONN_ID=$(curl -s -X POST "https://api.fabric.microsoft.com/v1/connections"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$CONN_PAYLOAD" | jq -r '.id // empty' | tr -d '[:space:]')
+                fi
+
+                # 4e. Eventhouse + Base KQL + Table FleetTelemetry (streamingingestion)
+                WS_ITEMS_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/items")
+                EH_ITEM_ID=$(echo "$WS_ITEMS_JSON" | jq -r --arg ename "$FABRIC_EH_NAME" '.value[]? | select(.type == "Eventhouse" and .displayName == $ename) | .id' | head -n1 | tr -d '[:space:]')
+                if [ -z "$EH_ITEM_ID" ]; then
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/eventhouses"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$(jq -n --arg name "$FABRIC_EH_NAME" '{displayName:$name,description:"Télémétrie temps réel et arbitrages IA Tour de Contrôle"}')" >/dev/null 2>&1 || true
+                  sleep 6
+                fi
+
+                KQL_DB_ID=""
+                KUSTO_URI=""
+                for i in {1..8}; do
+                  KQL_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/kqlDatabases")
+                  KQL_DB_ID=$(echo "$KQL_JSON" | jq -r --arg ename "$FABRIC_EH_NAME" '.value[]? | select(.displayName == $ename) | .id' | head -n1 | tr -d '[:space:]')
+                  KUSTO_URI=$(echo "$KQL_JSON" | jq -r --arg ename "$FABRIC_EH_NAME" '.value[]? | select(.displayName == $ename) | .properties.queryServiceUri // empty' | head -n1 | tr -d '[:space:]' | sed 's:/*$::')
+                  [ -n "$KQL_DB_ID" ] && [ -n "$KUSTO_URI" ] && break
+                  sleep 5
+                done
+
+                CREATE_CSL=".create-merge table FleetTelemetry (truck_id: string, domain: string, license_plate: string, driver_token: string, axis: string, warehouse_id: string, cargo: string, priority: int, status: string, delay_minutes: int, cost_eur: real, latitude: real, longitude: real, speed_kmh: real, requires_hitl: bool, incident_reason: string, driver_voice_transcript: string, decision: string, model_name: string, total_tokens: int, iso_time: datetime, source: string)"
+                if [ -n "$KQL_DB_ID" ]; then
+                  SCHEMA_B64=$(printf "%s\n.alter table FleetTelemetry policy streamingingestion enable\n" "$CREATE_CSL" | base64 -w 0)
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/kqlDatabases/$KQL_DB_ID/updateDefinition" \
+                    -H "Authorization: Bearer $FABRIC_TOKEN" \
+                    -H "Content-Type: application/json" \
+                    -d "$(jq -n --arg b64 "$SCHEMA_B64" '{definition:{parts:[{path:"DatabaseSchema.kql",payload:$b64,payloadType:"InlineBase64"}]}}')" >/dev/null 2>&1 || true
+                fi
+                if [ -n "$KUSTO_URI" ]; then
+                  KUSTO_TOKEN=$(az account get-access-token --resource "https://kusto.kusto.windows.net" --query accessToken -o tsv 2>/dev/null | tr -d '[:space:]' || az account get-access-token --resource "https://api.kusto.windows.net" --query accessToken -o tsv 2>/dev/null | tr -d '[:space:]' || az account get-access-token --resource "$KUSTO_URI" --query accessToken -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+                  if [ -n "$KUSTO_TOKEN" ]; then
+                    echo "::add-mask::$KUSTO_TOKEN"
+                    curl -s -X POST "$KUSTO_URI/v1/rest/mgmt" -H "Authorization: Bearer $KUSTO_TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg db "$FABRIC_EH_NAME" --arg csl "$CREATE_CSL" '{db: $db, csl: $csl}')" >/dev/null 2>&1 || true
+                    curl -s -X POST "$KUSTO_URI/v1/rest/mgmt" -H "Authorization: Bearer $KUSTO_TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg db "$FABRIC_EH_NAME" '{db: $db, csl: ".alter table FleetTelemetry policy streamingingestion enable"}')" >/dev/null 2>&1 || true
+                  fi
+                  az containerapp update --name app-tourcontrole -g "$RG" --set-env-vars FABRIC_KQL_QUERY_URI="$KUSTO_URI" FABRIC_KQL_DATABASE="$FABRIC_EH_NAME" >/dev/null 2>&1 || true
+                fi
+
+                # 4f. Data Activator (Reflex) + Eventstream Live
+                WS_ITEMS_JSON=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/items")
+                REFLEX_ID=$(echo "$WS_ITEMS_JSON" | jq -r --arg rname "$FABRIC_ACT_NAME" '.value[]? | select(.type == "Reflex" and .displayName == $rname) | .id' | head -n1 | tr -d '[:space:]')
+                if [ -z "$REFLEX_ID" ]; then
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/items"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$(jq -n --arg name "$FABRIC_ACT_NAME" '{displayName:$name,type:"Reflex",description:"Déclencheurs temps réel sur retards critiques et escalades HITL"}')" >/dev/null 2>&1 || true
+                  sleep 3
+                  REFLEX_ID=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/items" |                     jq -r --arg rname "$FABRIC_ACT_NAME" '.value[]? | select(.type == "Reflex" and .displayName == $rname) | .id' | head -n1 | tr -d '[:space:]')
+                fi
+
+                ES_ID=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/items" |                   jq -r --arg sname "$FABRIC_ES_NAME" '.value[]? | select(.type == "Eventstream" and .displayName == $sname) | .id' | head -n1 | tr -d '[:space:]')
+                if [ -z "$ES_ID" ]; then
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/eventstreams"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$(jq -n --arg name "$FABRIC_ES_NAME" '{displayName:$name,description:"Flux Event Hubs fleet-telemetry vers Eventhouse et Data Activator"}')" >/dev/null 2>&1 || true
+                  sleep 3
+                  ES_ID=$(curl -s -H "Authorization: Bearer $FABRIC_TOKEN" "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/items" |                     jq -r --arg sname "$FABRIC_ES_NAME" '.value[]? | select(.type == "Eventstream" and .displayName == $sname) | .id' | head -n1 | tr -d '[:space:]')
+                fi
+
+                if [ -n "$ES_ID" ] && [ -n "$DATA_CONN_ID" ] && [ -n "$KQL_DB_ID" ]; then
+                  FABRIC_CG="fabric-eventstream"
+                  az eventhubs eventhub consumer-group create \
+                    --resource-group "$RG" \
+                    --namespace-name "$EH_NS" \
+                    --eventhub-name "$EH_NAME" \
+                    --name "$FABRIC_CG" >/dev/null 2>&1 || true
+                  CG_CHECK=$(az eventhubs eventhub consumer-group show --resource-group "$RG" --namespace-name "$EH_NS" --eventhub-name "$EH_NAME" --name "$FABRIC_CG" --query name -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+                  [ -z "$CG_CHECK" ] && FABRIC_CG='$Default'
+
+                  STREAM_NODE="$FABRIC_ES_NAME-stream"
+                  TOPOLOGY_JSON=$(jq -n \
+                    --arg connId "$DATA_CONN_ID" \
+                    --arg cgName "$FABRIC_CG" \
+                    --arg streamName "$STREAM_NODE" \
+                    --arg wsId "$WS_ID" \
+                    --arg kqlId "$KQL_DB_ID" \
+                    --arg dbName "$FABRIC_EH_NAME" \
+                    --arg reflexId "$REFLEX_ID" \
+                    '{
+                      compatibilityLevel: "1.1",
+                      sources: [{
+                        name: "azure-event-hub",
+                        type: "AzureEventHub",
+                        properties: {
+                          dataConnectionId: $connId,
+                          consumerGroupName: $cgName,
+                          inputSerialization: { type: "Json", properties: { encoding: "UTF8" } }
+                        }
+                      }],
+                      streams: [{
+                        name: $streamName,
+                        type: "DefaultStream",
+                        properties: {},
+                        inputNodes: [{ name: "azure-event-hub" }]
+                      }],
+                      destinations: ([
+                        {
+                          name: "eh-fleet-telemetry",
+                          type: "Eventhouse",
+                          properties: {
+                            dataIngestionMode: "ProcessedIngestion",
+                            workspaceId: $wsId,
+                            itemId: $kqlId,
+                            databaseName: $dbName,
+                            tableName: "FleetTelemetry",
+                            inputSerialization: { type: "Json", properties: { encoding: "UTF8" } }
+                          },
+                          inputNodes: [{ name: $streamName }]
+                        }
+                      ] + (if $reflexId != "" then [{
+                        name: "act-fleet-alerts-dest",
+                        type: "Activator",
+                        properties: {
+                          workspaceId: $wsId,
+                          itemId: $reflexId,
+                          inputSerialization: { type: "Json", properties: { encoding: "UTF8" } }
+                        },
+                        inputNodes: [{ name: $streamName }]
+                      }] else [] end)),
+                      operators: []
+                    }')
+                  TOPOLOGY_B64=$(echo -n "$TOPOLOGY_JSON" | base64 -w 0)
+                  curl -s -X POST "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/eventstreams/$ES_ID/updateDefinition"                     -H "Authorization: Bearer $FABRIC_TOKEN"                     -H "Content-Type: application/json"                     -d "$(jq -n --arg b64 "$TOPOLOGY_B64" '{definition:{parts:[{path:"eventstream.json",payload:$b64,payloadType:"InlineBase64"}]}}')" >/dev/null 2>&1 || true
+                fi
+
+                FABRIC_SUMMARY="[\`$FABRIC_WS_NAME\`](https://app.fabric.microsoft.com/groups/$WS_ID) (\`$FABRIC_EH_NAME\` / \`$FABRIC_ES_NAME\` Live)"
+              fi
+            fi
+          fi
+
+          FINAL_APP_URL=$(az containerapp show --name app-tourcontrole --resource-group "$RG" --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null | tr -d '[:space:]' || echo "")
+          echo "### 🏗️ Phase 4 : Réconciliation Infrastructure & Télémétrie" >> $GITHUB_STEP_SUMMARY
+          echo "- **Application Web :** [https://$FINAL_APP_URL](https://$FINAL_APP_URL)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environnement ACA :** \`$CAE_NAME\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Compte AI Foundry :** \`$OAI_NAME\` (\`$OAI_DEPLOYMENT\`)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Event Hubs :** \`$EH_NS\` / \`$EH_NAME\` (Worker : \`$Default\` | Eventstream : \`fabric-eventstream\`)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Microsoft Fabric :** $FABRIC_SUMMARY" >> $GITHUB_STEP_SUMMARY

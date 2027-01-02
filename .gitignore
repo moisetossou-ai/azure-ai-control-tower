@@ -1,0 +1,71 @@
+# Fichiers d'environnement et secrets
+.env
+.env.*
+!.env.example
+*.secrets.json
+*.local.bicepparam
+
+# Certificats, cles privees et profils Azure locaux
+*.pem
+*.pfx
+*.p12
+*.key
+*.publishsettings
+.azure/
+
+# Environnements virtuels Python
+.venv/
+venv/
+ENV/
+env/
+
+# Fichiers de cache, linters, couverture et compilation Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Modeles IA locaux lourds & binaires de voix (Kokoro / ONNX)
+models/
+*.onnx
+*.bin
+
+# Fichiers audio generes ou temporaires
+*.wav
+*.mp3
+
+# Base de donnees locale et fichiers de transaction SQLite (WAL)
+production_state.db*
+*.db
+*.db-wal
+*.db-shm
+
+# Archives locales, sauvegardes et journaux d'execution
+*.zip
+*.tar.gz
+*.bak
+*.tmp
+*.swp
+*.log
+
+# Fichiers systeme et IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Cache local LangGraph Studio
+.langgraph_api/
+
+# Voix-off officielles de l'aide integree
+!assets/
+!assets/voice/
+!assets/voice/*.mp3
+!assets/voice/*.wav
+!assets/voice/*.json

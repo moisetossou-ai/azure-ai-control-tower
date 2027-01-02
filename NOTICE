@@ -1,0 +1,29 @@
+Tour de Contrôle Logistique Multi-Agents — Enterprise Edition (azure-ai-control-tower)
+Copyright 2026 Moïse Tossou
+
+Ce logiciel et son architecture de référence (orchestration parallèle multi-agents LangGraph,
+pipeline temps réel Microsoft Fabric Real-Time Intelligence, Azure AI Foundry, gouvernance
+FinOps Scale-to-Zero et conformité Zero-Trust / RGPD / EU AI Act) ont été initialement
+conçus, architecturés et développés par :
+
+  Moïse Tossou — AI Solutions Architect & Senior IT Project Director
+  Dépôt officiel d'origine : https://github.com/moisetossou-ai/azure-ai-control-tower
+
+Conformément à la section 4(d) de la Licence Apache, Version 2.0 (Apache-2.0), toute
+reproduction, redistribution ou œuvre dérivée doit conserver intégralement le présent
+avis d'attribution (NOTICE).
+
+-------------------------------------------------------------------------------
+
+English Notice:
+
+This software and its reference architecture (LangGraph parallel multi-agent orchestration,
+Microsoft Fabric Real-Time Intelligence pipeline, Azure AI Foundry, Scale-to-Zero FinOps
+governance, and Zero-Trust / GDPR / EU AI Act compliance) were originally conceived,
+architected, and developed by:
+
+  Moïse Tossou — AI Solutions Architect & Senior IT Project Director
+  Original repository: https://github.com/moisetossou-ai/azure-ai-control-tower
+
+Pursuant to Section 4(d) of the Apache License, Version 2.0, any redistribution or
+Derivative Works must retain a readable copy of this attribution notice.

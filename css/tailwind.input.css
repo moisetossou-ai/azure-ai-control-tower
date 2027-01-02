@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes tcModalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-in.fade-in.zoom-in {
+  animation: tcModalEnter 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Protection explicite des dalles cartographiques Leaflet contre le Preflight Tailwind (img { max-width: 100%; height: auto }) */
+.leaflet-container img.leaflet-tile,
+.leaflet-container .leaflet-tile-pane img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.exec-chart-loader-overlay.hidden,
+i[data-tc-svg-icon="1"].hidden {
+  display: none !important;
+}

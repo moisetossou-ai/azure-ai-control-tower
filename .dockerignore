@@ -1,0 +1,57 @@
+# ==============================================================================
+# .dockerignore — Contexte allégé (~107 Mo au lieu de 588 Mo) & Hygiène SSI
+# ==============================================================================
+.git
+.github
+.gitignore
+.vscode
+.idea
+.langgraph_api
+
+# Environnements virtuels & caches Python
+.venv
+venv
+env
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets locaux (exclus de toute couche d'image ACR)
+.env
+.env.*
+!.env.example
+
+# Modèles TTS locaux ONNX (Kokoro / Piper Siwis : ~432,5 Mo hors exécution conteneur)
+models/
+*.onnx
+
+# Vidéos de présentation & rushs audio bruts (conserve les MP3 de assets/voice/)
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.wav
+
+# Documentation, scripts d'infra Bicep/CLI, tests et livrables bureautiques
+Docs/
+docs/
+deploy/
+tests/
+evals/
+htmlcov/
+.coverage
+.tools/
+node_modules/
+*.zip
+*.docx
+*.doc
+*.pdf
+*.log
+*homologation*rssi*
+
+# Régénérés proprement dans le Stage 1 (zero-cdn-builder)
+vendor/
+css/tailwind.min.css
